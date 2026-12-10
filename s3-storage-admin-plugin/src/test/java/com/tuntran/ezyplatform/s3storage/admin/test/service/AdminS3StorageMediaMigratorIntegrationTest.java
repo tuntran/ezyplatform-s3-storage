@@ -1,6 +1,7 @@
 package com.tuntran.ezyplatform.s3storage.admin.test.service;
 
 import com.tuntran.ezyplatform.s3storage.admin.model.S3StorageMigrationResult;
+import com.tuntran.ezyplatform.s3storage.admin.service.AdminS3StorageMediaAccess;
 import com.tuntran.ezyplatform.s3storage.admin.service.AdminS3StorageMediaMigrator;
 import com.tuntran.ezyplatform.s3storage.admin.service.AdminS3StorageMediaObjectService;
 import com.tuntran.ezyplatform.s3storage.admin.service.AdminS3StorageMediaVisibilityService;
@@ -43,6 +44,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
 
+import static org.mockito.Matchers.any;
 import static org.mockito.Matchers.anyInt;
 import static org.mockito.Matchers.anyLong;
 import static org.mockito.Matchers.anyString;
@@ -118,6 +120,7 @@ public class AdminS3StorageMediaMigratorIntegrationTest {
             settingService,
             mediaObjectService,
             mock(AdminS3StorageMediaVisibilityService.class),
+            newMediaAccess(),
             mediaService,
             dataMetaService,
             fileSystemManager
@@ -293,5 +296,13 @@ public class AdminS3StorageMediaMigratorIntegrationTest {
     private static String envOrDefault(String name, String defaultValue) {
         String value = System.getenv(name);
         return value == null || value.trim().isEmpty() ? defaultValue : value;
+    }
+
+    private static AdminS3StorageMediaAccess newMediaAccess() {
+        AdminS3StorageMediaAccess mediaAccess = mock(AdminS3StorageMediaAccess.class);
+        when(mediaAccess.isAnonymouslyReadable(any(MediaModel.class))).thenAnswer(
+            it -> ((MediaModel) it.getArguments()[0]).isPublicMedia()
+        );
+        return mediaAccess;
     }
 }

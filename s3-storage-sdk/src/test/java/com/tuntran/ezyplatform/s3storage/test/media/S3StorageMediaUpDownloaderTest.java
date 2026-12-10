@@ -6,25 +6,23 @@ import com.tuntran.ezyplatform.s3storage.client.S3StorageException;
 import com.tuntran.ezyplatform.s3storage.media.S3StorageMediaUpDownloader;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageMediaObject;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageObjectInfo;
+import com.tuntran.ezyplatform.s3storage.service.S3StorageMediaAccess;
 import com.tuntran.ezyplatform.s3storage.service.S3StorageMediaObjectService;
+import com.tuntran.ezyplatform.s3storage.service.S3StorageMediaVisibilityService;
 import com.tuntran.ezyplatform.s3storage.service.S3StorageSettingService;
 import com.tvd12.ezyfox.stream.EzyInputStreamLoader;
-import com.tvd12.ezyhttp.core.exception.HttpNotAcceptableException;
 import com.tvd12.ezyhttp.core.resources.ResourceDownloadManager;
 import com.tvd12.ezyhttp.server.core.request.RequestArguments;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 import org.youngmonkeys.ezyplatform.controller.service.MediaControllerService;
-import org.youngmonkeys.ezyplatform.data.FileMetadata;
 import org.youngmonkeys.ezyplatform.entity.MediaType;
-import org.youngmonkeys.ezyplatform.entity.UploadAction;
 import org.youngmonkeys.ezyplatform.event.EventHandlerManager;
 import org.youngmonkeys.ezyplatform.event.MediaDownloadEvent;
 import org.youngmonkeys.ezyplatform.exception.MediaNotFoundException;
 import org.youngmonkeys.ezyplatform.manager.FileSystemManager;
 import org.youngmonkeys.ezyplatform.media.MediaDeleteArguments;
 import org.youngmonkeys.ezyplatform.media.MediaDownloadArguments;
-import org.youngmonkeys.ezyplatform.media.MediaUploadArguments;
 import org.youngmonkeys.ezyplatform.model.MediaDetailsModel;
 import org.youngmonkeys.ezyplatform.model.MediaModel;
 import org.youngmonkeys.ezyplatform.service.MediaService;
@@ -59,6 +57,8 @@ public class S3StorageMediaUpDownloaderTest {
 
     private S3StorageClient client;
     private S3StorageMediaObjectService mediaObjectService;
+    private S3StorageMediaVisibilityService mediaVisibilityService;
+    private S3StorageMediaAccess mediaAccess;
     private SettingService settingService;
     private MediaService mediaService;
     private FileSystemManager fileSystemManager;
@@ -78,6 +78,8 @@ public class S3StorageMediaUpDownloaderTest {
         S3StorageSettingService s3StorageSettingService = mock(S3StorageSettingService.class);
         when(s3StorageSettingService.getClient()).thenReturn(client);
         mediaObjectService = mock(S3StorageMediaObjectService.class);
+        mediaVisibilityService = mock(S3StorageMediaVisibilityService.class);
+        mediaAccess = mock(S3StorageMediaAccess.class);
         settingService = mock(SettingService.class);
         mediaService = mock(MediaService.class);
         fileSystemManager = mock(FileSystemManager.class);
@@ -89,10 +91,14 @@ public class S3StorageMediaUpDownloaderTest {
         when(requestArguments.getResponse()).thenReturn(response);
         when(requestArguments.isAsyncStarted()).thenReturn(true);
         when(requestArguments.getAsyncContext()).thenReturn(asyncContext);
+        when(fileSystemManager.getMediaFilePath(anyString(), anyString()))
+            .thenReturn(new File("/not-existing-s3-storage-dir/a.png"));
         instance = new S3StorageMediaUpDownloader(
             new S3StorageMediaUpDownloader.Dependencies(
                 s3StorageSettingService,
                 mediaObjectService,
+                mediaVisibilityService,
+                mediaAccess,
                 settingService,
                 mediaService,
                 fileSystemManager,
@@ -116,23 +122,10 @@ public class S3StorageMediaUpDownloaderTest {
     }
 
     @Test
-    public void uploadWithoutFileUploaderTest() {
-        MediaUploadArguments arguments = MediaUploadArguments.builder()
-            .action(UploadAction.ADD)
-            .fileMetadata(FileMetadata.builder().mediaType(MediaType.IMAGE).build())
-            .build();
-        HttpNotAcceptableException e = (HttpNotAcceptableException) expectThrows(
-            () -> instance.upload(arguments)
-        );
-        assertEquals(e.getData(), Collections.singletonMap("fileUpload", "disabled"));
-        verify(mediaControllerService, never()).validateMaxDiskUsage(anyLong());
-    }
-
-    @Test
     public void downloadPublicMediaRedirectsToPublicUrlTest() {
         mockMediaObject(1L, new S3StorageMediaObject(PUBLIC_KEY));
 
-        instance.download(newDownloadArguments(newMedia(1L, true), "a.png"));
+        instance.download(newDownloadArguments(newReadableMedia(1L), "a.png"));
 
         verify(eventHandlerManager).handleEvent(any(MediaDownloadEvent.class));
         verify(client).publicUrl(PUBLIC_KEY);
@@ -150,6 +143,7 @@ public class S3StorageMediaUpDownloaderTest {
 
         verify(client).presignedGetUrl(PRIVATE_KEY);
         verify(client, never()).publicUrl(anyString());
+        verify(mediaVisibilityService, never()).syncVisibilityQuietly(anyLong());
         verify(response).setStatus(302);
         verify(response).setHeader("Location", PRESIGNED_URL);
         verify(response).setHeader("Cache-Control", "private, no-store");
@@ -160,10 +154,76 @@ public class S3StorageMediaUpDownloaderTest {
     public void downloadPublicMediaStoredUnderPrivatePrefixIsPresignedTest() {
         mockMediaObject(3L, new S3StorageMediaObject(PRIVATE_KEY));
 
-        instance.download(newDownloadArguments(newMedia(3L, true), "a.png"));
+        instance.download(newDownloadArguments(newReadableMedia(3L), "a.png"));
 
         verify(client).presignedGetUrl(PRIVATE_KEY);
         verify(response).setHeader("Cache-Control", "private, no-store");
+    }
+
+    @Test
+    public void downloadRestrictedMediaUnderPublicKeyIsMovedFirstTest() {
+        when(mediaObjectService.getMediaObject(13L)).thenReturn(
+            new S3StorageMediaObject(PUBLIC_KEY),
+            new S3StorageMediaObject(PRIVATE_KEY)
+        );
+
+        instance.download(newDownloadArguments(newMedia(13L, true), "a.png"));
+
+        verify(mediaVisibilityService).syncVisibilityQuietly(13L);
+        verify(client).presignedGetUrl(PRIVATE_KEY);
+        verify(client, never()).presignedGetUrl(PUBLIC_KEY);
+        verify(client, never()).publicUrl(anyString());
+        verify(response).setHeader("Cache-Control", "private, no-store");
+    }
+
+    @Test
+    public void downloadRestrictedMediaStillUnderPublicKeyIsNotFoundTest() {
+        mockMediaObject(14L, new S3StorageMediaObject(PUBLIC_KEY));
+
+        assertThrows(
+            MediaNotFoundException.class,
+            () -> instance.download(newDownloadArguments(newMedia(14L, true), "a.png"))
+        );
+
+        verify(mediaVisibilityService).syncVisibilityQuietly(14L);
+        verify(client, never()).presignedGetUrl(anyString());
+        verify(client, never()).publicUrl(anyString());
+        verify(response, never()).setStatus(302);
+        verify(eventHandlerManager, never()).handleEvent(any(MediaDownloadEvent.class));
+    }
+
+    @Test
+    public void downloadRestrictedMediaUnderOldPrefixIsNotFoundWhenNotMovedTest() {
+        mockMediaObject(15L, new S3StorageMediaObject("old/private/images/v1/a.png"));
+
+        assertThrows(
+            MediaNotFoundException.class,
+            () -> instance.download(newDownloadArguments(newMedia(15L, false), "a.png"))
+        );
+
+        verify(mediaVisibilityService).syncVisibilityQuietly(15L);
+        verify(client, never()).presignedGetUrl(anyString());
+    }
+
+    @Test
+    public void downloadRestrictedMediaDeletedDuringSyncIsNotFoundTest() {
+        when(mediaObjectService.getMediaObject(16L))
+            .thenReturn(new S3StorageMediaObject(PUBLIC_KEY), (S3StorageMediaObject) null);
+
+        assertThrows(
+            MediaNotFoundException.class,
+            () -> instance.download(newDownloadArguments(newMedia(16L, false), "a.png"))
+        );
+    }
+
+    @Test
+    public void downloadReadableMediaUnderOldPrefixIsPresignedTest() {
+        mockMediaObject(17L, new S3StorageMediaObject("old/public/images/v1/a.png"));
+
+        instance.download(newDownloadArguments(newReadableMedia(17L), "a.png"));
+
+        verify(client).presignedGetUrl("old/public/images/v1/a.png");
+        verify(mediaVisibilityService, never()).syncVisibilityQuietly(anyLong());
     }
 
     @Test
@@ -177,7 +237,7 @@ public class S3StorageMediaUpDownloaderTest {
             )
         );
 
-        instance.download(newDownloadArguments(newMedia(4L, true), "replaced_1_a.png"));
+        instance.download(newDownloadArguments(newReadableMedia(4L), "replaced_1_a.png"));
 
         verify(client).publicUrl(keptKey);
     }
@@ -187,7 +247,7 @@ public class S3StorageMediaUpDownloaderTest {
         when(requestArguments.isAsyncStarted()).thenReturn(false);
         mockMediaObject(5L, new S3StorageMediaObject(PUBLIC_KEY));
 
-        instance.download(newDownloadArguments(newMedia(5L, true), "a.png"));
+        instance.download(newDownloadArguments(newReadableMedia(5L), "a.png"));
 
         verify(asyncContext, never()).complete();
     }
@@ -206,21 +266,26 @@ public class S3StorageMediaUpDownloaderTest {
     }
 
     @Test
-    public void deleteRemovesAllObjectsAndMetaTest() {
-        mockMediaObject(
-            7L,
-            new S3StorageMediaObject(
-                PUBLIC_KEY,
-                Collections.singletonMap("replaced_1_a.png", "site/public/images/v1/a.png")
-            )
-        );
-        doThrow(new S3StorageException("boom")).when(client).removeObject(PUBLIC_KEY);
+    public void deleteRemovesObjectsThroughVisibilityServiceTest() {
+        mockMediaObject(7L, new S3StorageMediaObject(PUBLIC_KEY));
 
         instance.delete(MediaDeleteArguments.builder().media(newMedia(7L, true)).build());
 
-        verify(client).removeObject(PUBLIC_KEY);
-        verify(client).removeObject("site/public/images/v1/a.png");
-        verify(mediaObjectService).deleteMediaObject(7L);
+        verify(mediaVisibilityService).deleteMediaObjectsQuietly(7L);
+        verify(client, never()).removeObject(anyString());
+        verify(mediaObjectService, never()).deleteMediaObject(anyLong());
+    }
+
+    @Test
+    public void deleteS3MediaAlsoRemovesLeftoverLocalFileTest() throws Exception {
+        mockMediaObject(18L, new S3StorageMediaObject(PUBLIC_KEY));
+        File localFile = File.createTempFile("s3-storage-replaced-legacy-", ".png");
+        when(fileSystemManager.getMediaFilePath("images", "a.png")).thenReturn(localFile);
+
+        instance.delete(MediaDeleteArguments.builder().media(newMedia(18L, true)).build());
+
+        verify(mediaVisibilityService).deleteMediaObjectsQuietly(18L);
+        assertFalse(Files.exists(localFile.toPath()));
     }
 
     @Test
@@ -231,8 +296,7 @@ public class S3StorageMediaUpDownloaderTest {
         instance.delete(MediaDeleteArguments.builder().media(newMedia(8L, true)).build());
 
         assertFalse(Files.exists(localFile.toPath()));
-        verify(client, never()).removeObject(anyString());
-        verify(mediaObjectService, never()).deleteMediaObject(anyLong());
+        verify(mediaVisibilityService, never()).deleteMediaObjectsQuietly(anyLong());
     }
 
     @Test
@@ -312,6 +376,12 @@ public class S3StorageMediaUpDownloaderTest {
             .build();
     }
 
+    private MediaModel newReadableMedia(long id) {
+        MediaModel media = newMedia(id, true);
+        when(mediaAccess.isAnonymouslyReadable(media)).thenReturn(true);
+        return media;
+    }
+
     private static MediaModel newMedia(long id, boolean publicMedia) {
         return MediaModel.builder()
             .id(id)
@@ -320,14 +390,5 @@ public class S3StorageMediaUpDownloaderTest {
             .typeText("IMAGE")
             .publicMedia(publicMedia)
             .build();
-    }
-
-    private static Throwable expectThrows(Runnable runnable) {
-        try {
-            runnable.run();
-        } catch (Throwable e) {
-            return e;
-        }
-        throw new AssertionError("expected an exception");
     }
 }

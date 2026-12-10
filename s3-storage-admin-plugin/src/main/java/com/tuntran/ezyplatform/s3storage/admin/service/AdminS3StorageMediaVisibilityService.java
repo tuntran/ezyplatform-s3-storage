@@ -10,8 +10,16 @@ public class AdminS3StorageMediaVisibilityService extends S3StorageMediaVisibili
     public AdminS3StorageMediaVisibilityService(
         AdminS3StorageSettingService s3StorageSettingService,
         AdminS3StorageMediaObjectService mediaObjectService,
-        AdminMediaService mediaService
+        AdminMediaService mediaService,
+        AdminS3StorageMediaAccess mediaAccess,
+        AdminS3StorageMediaPendingService pendingService
     ) {
-        super(s3StorageSettingService, mediaObjectService, mediaService);
+        super(
+            s3StorageSettingService,
+            mediaObjectService,
+            mediaService,
+            mediaAccess,
+            pendingService
+        );
     }
 }

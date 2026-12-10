@@ -97,7 +97,7 @@ public class S3StorageMediaObjectTest {
         );
         Iterator<String> versions = Arrays.asList("n1", "n2").iterator();
 
-        Map<String, String> moves = object.getVisibilityMoves("site", false, versions::next);
+        Map<String, String> moves = object.getVisibilityMoves("site", false, "images", versions::next);
 
         Map<String, String> expected = new LinkedHashMap<>();
         expected.put("site/public/images/v2/a.jpg", "site/private/images/n1/a.jpg");
@@ -116,14 +116,14 @@ public class S3StorageMediaObjectTest {
         assertEquals(moved.getKeyByName("replaced_1_a.png"), "site/private/images/n2/a.png");
         assertEquals(moved.getWidth(), 640);
         assertEquals(moved.getHeight(), 480);
-        assertTrue(moved.getVisibilityMoves("site", false, versions::next).isEmpty());
+        assertTrue(moved.getVisibilityMoves("site", false, "images", versions::next).isEmpty());
     }
 
     @Test
     public void visibilityMovesToPublicTest() {
         S3StorageMediaObject object = new S3StorageMediaObject("site/private/files/v1/a.pdf");
 
-        Map<String, String> moves = object.getVisibilityMoves("site", true, () -> "n1");
+        Map<String, String> moves = object.getVisibilityMoves("site", true, "files", () -> "n1");
 
         assertEquals(
             moves,
@@ -132,28 +132,45 @@ public class S3StorageMediaObjectTest {
     }
 
     @Test
-    public void visibilityMovesSkipMatchingAndForeignKeysTest() {
+    public void visibilityMovesSkipMatchingAndMoveForeignKeysTest() {
         Map<String, String> extraKeys = new LinkedHashMap<>();
         extraKeys.put("replaced_1_a.png", "old/public/images/v1/a.png");
         extraKeys.put("replaced_2_a.png", "site/private/images/v2/a.png");
+        extraKeys.put("replaced_3_a.png", "a.png");
         S3StorageMediaObject object = new S3StorageMediaObject(
             "site/public/images/v3/a.png",
             extraKeys
         );
+        Iterator<String> versions = Arrays.asList("n1", "n2", "n3").iterator();
 
-        Map<String, String> moves = object.getVisibilityMoves("site", true, () -> "n1");
+        Map<String, String> moves = object.getVisibilityMoves(
+            "site",
+            true,
+            "images",
+            versions::next
+        );
+
+        Map<String, String> expected = new LinkedHashMap<>();
+        expected.put("old/public/images/v1/a.png", "site/public/images/n1/a.png");
+        expected.put("site/private/images/v2/a.png", "site/public/images/n2/a.png");
+        expected.put("a.png", "site/public/images/n3/a.png");
+        assertEquals(moves, expected);
+        assertTrue(
+            new S3StorageMediaObject("site/public/images/v3/a.png")
+                .getVisibilityMoves("site", true, "images", () -> "n1")
+                .isEmpty()
+        );
+    }
+
+    @Test
+    public void visibilityMovesForeignPrivateKeyToPrivateTest() {
+        S3StorageMediaObject object = new S3StorageMediaObject("old/private/files/v1/a.pdf");
+
+        Map<String, String> moves = object.getVisibilityMoves("site", false, "files", () -> "n1");
 
         assertEquals(
             moves,
-            Collections.singletonMap(
-                "site/private/images/v2/a.png",
-                "site/public/images/n1/a.png"
-            )
-        );
-        assertTrue(
-            new S3StorageMediaObject("site/public/images/v3/a.png")
-                .getVisibilityMoves("site", true, () -> "n1")
-                .isEmpty()
+            Collections.singletonMap("old/private/files/v1/a.pdf", "site/private/files/n1/a.pdf")
         );
     }
 

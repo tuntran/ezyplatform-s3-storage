@@ -5,7 +5,9 @@ import com.tuntran.ezyplatform.s3storage.client.S3StorageClient;
 import com.tuntran.ezyplatform.s3storage.client.S3StorageException;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageMediaObject;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageObjectInfo;
+import com.tuntran.ezyplatform.s3storage.service.S3StorageMediaAccess;
 import com.tuntran.ezyplatform.s3storage.service.S3StorageMediaObjectService;
+import com.tuntran.ezyplatform.s3storage.service.S3StorageMediaVisibilityService;
 import com.tuntran.ezyplatform.s3storage.service.S3StorageSettingService;
 import com.tuntran.ezyplatform.s3storage.util.S3StorageObjectKeys;
 import com.tvd12.ezyfox.concurrent.EzyLazyInitializer;
@@ -71,6 +73,8 @@ public abstract class S3StorageMediaUpDownloader
 
     private final S3StorageSettingService s3StorageSettingService;
     private final S3StorageMediaObjectService mediaObjectService;
+    private final S3StorageMediaVisibilityService mediaVisibilityService;
+    private final S3StorageMediaAccess mediaAccess;
     private final S3StorageMediaFiles mediaFiles;
     private final SettingService settingService;
     private final MediaService mediaService;
@@ -84,6 +88,8 @@ public abstract class S3StorageMediaUpDownloader
     protected S3StorageMediaUpDownloader(Dependencies dependencies) {
         this.s3StorageSettingService = dependencies.s3StorageSettingService;
         this.mediaObjectService = dependencies.mediaObjectService;
+        this.mediaVisibilityService = dependencies.mediaVisibilityService;
+        this.mediaAccess = dependencies.mediaAccess;
         this.mediaFiles = new S3StorageMediaFiles(
             dependencies.s3StorageSettingService::getClient
         );
@@ -211,7 +217,7 @@ public abstract class S3StorageMediaUpDownloader
             String submittedFileName = fileMetadata.getSubmittedFileName();
             String newOriginalFileName = controllerService
                 .generateNewMediaOriginalNameIfNeed(submittedFileName);
-            model = mediaService.addMedia(
+            MediaModel addedMedia = mediaService.addMedia(
                 arguments.getUploadFrom(),
                 AddMediaModel.builder()
                     .ownerAdminId(arguments.getOwnerAdminId())
@@ -224,15 +230,23 @@ public abstract class S3StorageMediaUpDownloader
                     .notPublic(arguments.isNotPublic())
                     .build()
             );
-            long mediaId = model.getId();
-            controllerService.saveMediaFileSizeReductionResult(mediaId, reduceResult, NULL_STRING);
-            controllerService.saveMediaOriginalNameIfNeed(
-                mediaId,
-                submittedFileName,
-                newOriginalFileName
-            );
-            mediaObjectService.saveMediaObject(mediaId, storedFile.toMediaObject());
-            return model;
+            model = addedMedia;
+            long mediaId = addedMedia.getId();
+            mediaVisibilityService.withMediaLock(mediaId, () -> {
+                controllerService.saveMediaFileSizeReductionResult(
+                    mediaId,
+                    reduceResult,
+                    NULL_STRING
+                );
+                controllerService.saveMediaOriginalNameIfNeed(
+                    mediaId,
+                    submittedFileName,
+                    newOriginalFileName
+                );
+                mediaObjectService.saveMediaObject(mediaId, storedFile.toMediaObject());
+                return mediaVisibilityService.syncVisibilityQuietly(mediaId);
+            });
+            return addedMedia;
         } catch (RuntimeException e) {
             rollbackAddedMedia(model, storedFile);
             throw e;
@@ -251,14 +265,18 @@ public abstract class S3StorageMediaUpDownloader
                 context.tempFile,
                 ZERO_LONG
             );
+        long mediaId = context.media.getId();
         S3StorageStoredMediaFile storedFile = mediaFiles.store(
             context.tempFile,
             context.fileName,
             fileMetadata,
             reduceResult,
-            !arguments.isNotPublic()
+            mediaAccess.isAnonymouslyReadable(getMediaOrThrow(mediaId))
         );
-        MediaModel model = saveReplacedMedia(context, reduceResult, storedFile);
+        MediaModel model = mediaVisibilityService.withMediaLock(
+            mediaId,
+            () -> saveReplacedMedia(context, reduceResult, storedFile)
+        );
         eventHandlerManager.handleEvent(
             MediaReplacedEvent.builder()
                 .byAdminId(arguments.getByAdminId())
@@ -308,6 +326,7 @@ public abstract class S3StorageMediaUpDownloader
         if (oldObject != null) {
             mediaFiles.removeObjectsQuietly(oldObject.getObsoleteKeys(newObject));
         }
+        mediaVisibilityService.syncVisibilityQuietly(mediaId);
         return model;
     }
 
@@ -363,26 +382,32 @@ public abstract class S3StorageMediaUpDownloader
     public void download(MediaDownloadArguments arguments) {
         MediaModel media = arguments.getMedia();
         RequestArguments requestArguments = arguments.getRequestArguments();
+        String requestedName = arguments.getRequestedName();
         S3StorageMediaObject mediaObject = mediaObjectService.getMediaObject(media.getId());
-        eventHandlerManager.handleEvent(
-            MediaDownloadEvent.builder()
-                .requestArguments(requestArguments)
-                .byAdminId(arguments.getByAdminId())
-                .byUserId(arguments.getByUserId())
-                .media(media)
-                .build()
-        );
         if (mediaObject == null) {
-            downloadLocalFile(requestArguments, media, arguments.getRequestedName());
+            fireDownloadEvent(arguments);
+            downloadLocalFile(requestArguments, media, requestedName);
             return;
         }
-        String key = mediaObject.getKeyByName(arguments.getRequestedName());
         S3StorageClient client = s3StorageSettingService.getClient();
-        boolean publicUrl = media.isPublicMedia()
-            && S3StorageObjectKeys.isPublicKey(client.getPrefix(), key);
+        String prefix = client.getPrefix();
+        boolean readable = mediaAccess.isAnonymouslyReadable(media);
+        String key = mediaObject.getKeyByName(requestedName);
+        if (!readable && !S3StorageObjectKeys.isPrivateKey(prefix, key)) {
+            key = getKeyAfterSync(media.getId(), requestedName);
+            if (!S3StorageObjectKeys.isPrivateKey(prefix, key)) {
+                logger.warn(
+                    "s3 object of restricted media: {} is not private yet, refused to serve it",
+                    media.getId()
+                );
+                throw new MediaNotFoundException(media.getName());
+            }
+        }
+        boolean publicUrl = readable && S3StorageObjectKeys.isPublicKey(prefix, key);
         String location = publicUrl
             ? client.publicUrl(key)
             : client.presignedGetUrl(key);
+        fireDownloadEvent(arguments);
         HttpServletResponse response = requestArguments.getResponse();
         response.setStatus(HttpServletResponse.SC_FOUND);
         response.setHeader(HEADER_LOCATION, location);
@@ -391,6 +416,23 @@ public abstract class S3StorageMediaUpDownloader
             AsyncContext asyncContext = requestArguments.getAsyncContext();
             asyncContext.complete();
         }
+    }
+
+    private String getKeyAfterSync(long mediaId, String requestedName) {
+        mediaVisibilityService.syncVisibilityQuietly(mediaId);
+        S3StorageMediaObject synced = mediaObjectService.getMediaObject(mediaId);
+        return synced == null ? null : synced.getKeyByName(requestedName);
+    }
+
+    private void fireDownloadEvent(MediaDownloadArguments arguments) {
+        eventHandlerManager.handleEvent(
+            MediaDownloadEvent.builder()
+                .requestArguments(arguments.getRequestArguments())
+                .byAdminId(arguments.getByAdminId())
+                .byUserId(arguments.getByUserId())
+                .media(arguments.getMedia())
+                .build()
+        );
     }
 
     private void downloadLocalFile(
@@ -433,21 +475,15 @@ public abstract class S3StorageMediaUpDownloader
     @Override
     public void delete(MediaDeleteArguments arguments) {
         MediaModel media = arguments.getMedia();
-        S3StorageMediaObject mediaObject = mediaObjectService.getMediaObject(media.getId());
-        if (mediaObject == null) {
-            FolderProxy.deleteFile(
-                fileSystemManager.getMediaFilePath(
-                    getMediaFolder(media.getTypeText()),
-                    media.getName()
-                )
-            );
-            return;
+        if (mediaObjectService.getMediaObject(media.getId()) != null) {
+            mediaVisibilityService.deleteMediaObjectsQuietly(media.getId());
         }
-        try {
-            mediaFiles.removeObjectsQuietly(mediaObject.getAllKeys());
-        } finally {
-            mediaObjectService.deleteMediaObject(media.getId());
-        }
+        FolderProxy.deleteFile(
+            fileSystemManager.getMediaFilePath(
+                getMediaFolder(media.getTypeText()),
+                media.getName()
+            )
+        );
     }
 
     @Override
@@ -565,6 +601,8 @@ public abstract class S3StorageMediaUpDownloader
     public static final class Dependencies {
         private final S3StorageSettingService s3StorageSettingService;
         private final S3StorageMediaObjectService mediaObjectService;
+        private final S3StorageMediaVisibilityService mediaVisibilityService;
+        private final S3StorageMediaAccess mediaAccess;
         private final SettingService settingService;
         private final MediaService mediaService;
         private final FileSystemManager fileSystemManager;
@@ -577,6 +615,8 @@ public abstract class S3StorageMediaUpDownloader
         public Dependencies(
             S3StorageSettingService s3StorageSettingService,
             S3StorageMediaObjectService mediaObjectService,
+            S3StorageMediaVisibilityService mediaVisibilityService,
+            S3StorageMediaAccess mediaAccess,
             SettingService settingService,
             MediaService mediaService,
             FileSystemManager fileSystemManager,
@@ -588,6 +628,8 @@ public abstract class S3StorageMediaUpDownloader
         ) {
             this.s3StorageSettingService = s3StorageSettingService;
             this.mediaObjectService = mediaObjectService;
+            this.mediaVisibilityService = mediaVisibilityService;
+            this.mediaAccess = mediaAccess;
             this.settingService = settingService;
             this.mediaService = mediaService;
             this.fileSystemManager = fileSystemManager;

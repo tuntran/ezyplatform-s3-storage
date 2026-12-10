@@ -5,7 +5,9 @@ import com.tuntran.ezyplatform.s3storage.client.S3StorageClientFactory;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageMediaObject;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageObjectInfo;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageSettings;
+import com.tuntran.ezyplatform.s3storage.service.S3StorageMediaAccess;
 import com.tuntran.ezyplatform.s3storage.service.S3StorageMediaObjectService;
+import com.tuntran.ezyplatform.s3storage.service.S3StorageMediaPendingService;
 import com.tuntran.ezyplatform.s3storage.service.S3StorageMediaVisibilityService;
 import com.tuntran.ezyplatform.s3storage.service.S3StorageSettingService;
 import io.minio.BucketExistsArgs;
@@ -20,6 +22,7 @@ import org.testng.SkipException;
 import org.testng.annotations.AfterClass;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
+import org.youngmonkeys.ezyplatform.entity.MediaStatus;
 import org.youngmonkeys.ezyplatform.model.MediaModel;
 import org.youngmonkeys.ezyplatform.service.MediaService;
 
@@ -89,7 +92,9 @@ public class S3StorageMediaVisibilityIntegrationTest {
         instance = new S3StorageMediaVisibilityService(
             settingService,
             new InMemoryMediaObjectService(objects),
-            mediaService
+            mediaService,
+            new S3StorageMediaAccess(mediaService, MediaStatus.ADDED::equalsValue),
+            mock(S3StorageMediaPendingService.class)
         );
     }
 
@@ -181,6 +186,46 @@ public class S3StorageMediaVisibilityIntegrationTest {
     }
 
     @Test
+    public void removedPublicMediaMovesToPrivateTest() {
+        String publicKey = "site/public/images/v1/removed.png";
+        client.putObject(bytes("removed"), publicKey, "image/png", PUBLIC_CACHE);
+        objects.put(3L, new S3StorageMediaObject(publicKey));
+        String publicUrl = client.publicUrl(publicKey);
+        assertEquals(httpStatus(publicUrl), 200);
+
+        mockMedia(3L, true, MediaStatus.REMOVED.toString());
+        assertTrue(instance.syncVisibility(3L));
+
+        String privateKey = objects.get(3L).getKey();
+        assertTrue(privateKey.startsWith("site/private/images/"), privateKey);
+        assertNull(client.statObject(publicKey));
+        assertNotEquals(httpStatus(publicUrl), 200);
+        assertEquals(httpStatus(client.publicUrl(privateKey)), 403);
+
+        mockMedia(3L, true);
+        assertTrue(instance.syncVisibility(3L));
+        String restoredKey = objects.get(3L).getKey();
+        assertTrue(restoredKey.startsWith("site/public/images/"), restoredKey);
+        assertEquals(httpStatus(client.publicUrl(restoredKey)), 200);
+    }
+
+    @Test
+    public void ownerOnlyPublicMediaMovesToPrivateTest() {
+        String publicKey = "site/public/images/v1/owner.png";
+        client.putObject(bytes("owner"), publicKey, "image/png", PUBLIC_CACHE);
+        objects.put(4L, new S3StorageMediaObject(publicKey));
+        mockMedia(4L, true);
+        when(mediaService.isAccessToOwnerOnlyByMediaId(4L)).thenReturn(true);
+
+        assertTrue(instance.syncVisibility(4L));
+
+        String privateKey = objects.get(4L).getKey();
+        assertTrue(privateKey.startsWith("site/private/images/"), privateKey);
+        assertObject(privateKey, "image/png", PRIVATE_CACHE, 5L);
+        assertEquals(httpStatus(client.publicUrl(privateKey)), 403);
+    }
+
+    @Test
     public void missingSourceKeepsCurrentKeyTest() {
         String missingKey = "site/public/images/v1/missing.png";
         S3StorageMediaObject current = new S3StorageMediaObject(missingKey);
@@ -205,10 +250,16 @@ public class S3StorageMediaVisibilityIntegrationTest {
     }
 
     private void mockMedia(long mediaId, boolean publicMedia) {
+        mockMedia(mediaId, publicMedia, MediaStatus.ADDED.toString());
+    }
+
+    private void mockMedia(long mediaId, boolean publicMedia, String status) {
         when(mediaService.getMediaById(mediaId)).thenReturn(
             MediaModel.builder()
                 .id(mediaId)
                 .name("a.png")
+                .typeText("IMAGE")
+                .status(status)
                 .publicMedia(publicMedia)
                 .build()
         );

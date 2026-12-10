@@ -219,26 +219,34 @@ public class S3StorageMediaFiles extends EzyLoggable {
     }
 
     public void removeObjectsQuietly(Collection<String> keys) {
+        removeObjects(keys);
+    }
+
+    public boolean removeObjects(Collection<String> keys) {
         if (keys.isEmpty()) {
-            return;
+            return true;
         }
         S3StorageClient client;
         try {
             client = clientSupplier.get();
         } catch (RuntimeException e) {
             logger.warn("can not remove s3 objects: {}", keys, e);
-            return;
+            return false;
         }
+        boolean answer = true;
         for (String key : keys) {
-            removeObjectQuietly(client, key);
+            answer &= removeObjectQuietly(client, key);
         }
+        return answer;
     }
 
-    private void removeObjectQuietly(S3StorageClient client, String key) {
+    private boolean removeObjectQuietly(S3StorageClient client, String key) {
         try {
             client.removeObject(key);
+            return true;
         } catch (RuntimeException e) {
             logger.warn("can not remove s3 object: {}", key, e);
+            return false;
         }
     }
 

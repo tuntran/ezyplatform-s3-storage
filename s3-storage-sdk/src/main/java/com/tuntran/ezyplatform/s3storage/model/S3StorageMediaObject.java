@@ -86,22 +86,22 @@ public class S3StorageMediaObject {
     public Map<String, String> getVisibilityMoves(
         String prefix,
         boolean publicMedia,
+        String mediaFolder,
         Supplier<String> versionSupplier
     ) {
-        Map<String, String> newVersionByOldVersion = new HashMap<>();
+        Map<String, String> newVersionByOldFolder = new HashMap<>();
         Map<String, String> answer = new LinkedHashMap<>();
         for (String oldKey : getAllKeys()) {
-            Boolean visibility = S3StorageObjectKeys.getVisibilityOrNull(prefix, oldKey);
-            if (visibility == null || visibility == publicMedia) {
+            if (S3StorageObjectKeys.isUnderVisibility(prefix, oldKey, publicMedia)) {
                 continue;
             }
-            String newVersion = newVersionByOldVersion.computeIfAbsent(
-                S3StorageObjectKeys.getVersion(oldKey),
+            String newVersion = newVersionByOldFolder.computeIfAbsent(
+                S3StorageObjectKeys.getParentPath(oldKey),
                 it -> versionSupplier.get()
             );
             answer.put(
                 oldKey,
-                S3StorageObjectKeys.changeVisibility(prefix, oldKey, publicMedia, newVersion)
+                S3StorageObjectKeys.moveKey(prefix, oldKey, publicMedia, mediaFolder, newVersion)
             );
         }
         return answer;

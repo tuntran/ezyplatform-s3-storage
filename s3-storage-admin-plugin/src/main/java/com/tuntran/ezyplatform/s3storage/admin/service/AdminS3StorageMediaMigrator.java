@@ -32,6 +32,7 @@ public class AdminS3StorageMediaMigrator extends EzyLoggable {
 
     private final AdminS3StorageMediaObjectService mediaObjectService;
     private final AdminS3StorageMediaVisibilityService mediaVisibilityService;
+    private final AdminS3StorageMediaAccess mediaAccess;
     private final AdminMediaService mediaService;
     private final AdminDataMetaService dataMetaService;
     private final AdminFileSystemManager fileSystemManager;
@@ -41,12 +42,14 @@ public class AdminS3StorageMediaMigrator extends EzyLoggable {
         AdminS3StorageSettingService s3StorageSettingService,
         AdminS3StorageMediaObjectService mediaObjectService,
         AdminS3StorageMediaVisibilityService mediaVisibilityService,
+        AdminS3StorageMediaAccess mediaAccess,
         AdminMediaService mediaService,
         AdminDataMetaService dataMetaService,
         AdminFileSystemManager fileSystemManager
     ) {
         this.mediaObjectService = mediaObjectService;
         this.mediaVisibilityService = mediaVisibilityService;
+        this.mediaAccess = mediaAccess;
         this.mediaService = mediaService;
         this.dataMetaService = dataMetaService;
         this.fileSystemManager = fileSystemManager;
@@ -74,7 +77,7 @@ public class AdminS3StorageMediaMigrator extends EzyLoggable {
         S3StorageMediaObject mediaObject = mediaFiles.storeLocalFiles(
             media.getType(),
             mediaFolder,
-            media.isPublicMedia(),
+            mediaAccess.isAnonymouslyReadable(media),
             mediaFile,
             mimeType,
             getExtraFileMimeTypes(media, mediaFolder, mimeType)
@@ -91,7 +94,7 @@ public class AdminS3StorageMediaMigrator extends EzyLoggable {
             mediaFiles.removeObjectsQuietly(mediaObject.getAllKeys());
             throw e;
         }
-        syncVisibilityQuietly(mediaId);
+        mediaVisibilityService.syncVisibilityQuietly(mediaId);
         return S3StorageMigrationResult.MIGRATED;
     }
 
@@ -134,14 +137,6 @@ public class AdminS3StorageMediaMigrator extends EzyLoggable {
             );
         }
         return answer;
-    }
-
-    private void syncVisibilityQuietly(long mediaId) {
-        try {
-            mediaVisibilityService.syncVisibility(mediaId);
-        } catch (RuntimeException e) {
-            logger.warn("can not sync visibility of migrated media: {}", mediaId, e);
-        }
     }
 
     private static String getMimeType(MediaModel media) {

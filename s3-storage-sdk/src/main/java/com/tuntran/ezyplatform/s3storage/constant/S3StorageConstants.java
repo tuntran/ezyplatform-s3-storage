@@ -14,9 +14,14 @@ public final class S3StorageConstants {
     public static final String PUBLIC_READ_POLICY_SID = "S3StoragePublicRead";
     public static final String PROBE_OBJECT_NAME_PREFIX = ".s3-storage-probe-";
     public static final int DEFAULT_PRESIGN_EXPIRY_SECONDS = 3600;
+    public static final int MIN_PRESIGN_EXPIRY_SECONDS = 60;
     public static final int MAX_PRESIGN_EXPIRY_SECONDS = 7 * 24 * 3600;
     public static final long SETTINGS_REFRESH_PERIOD_MILLIS = 5000L;
     public static final String META_KEY_OBJECT_KEY = "s3_storage_object_key";
+    public static final String DATA_TYPE_PENDING_MEDIA = "s3_storage_pending_media";
+    public static final String UNIQUE_KEY_PENDING = "s3_storage_pending";
+    public static final int MAX_VISIBILITY_SYNC_ROUNDS = 4;
+    public static final long RETIRED_CLIENT_CLOSE_DELAY_MILLIS = 10 * 60 * 1000L;
     public static final int MAX_OBJECT_KEY_LENGTH = 300;
     public static final String TEMP_FOLDER_NAME = "s3-storage";
     public static final String PUBLIC_OBJECT_CACHE_CONTROL = "public, max-age=31536000, immutable";

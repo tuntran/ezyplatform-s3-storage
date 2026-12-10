@@ -18,18 +18,8 @@ public abstract class S3StorageMediaUpdatedEventHandler extends MediaUpdatedEven
     @Override
     protected void processEventData(MediaUpdatedEvent event) {
         MediaModel media = event.getMedia();
-        if (media == null) {
-            return;
-        }
-        try {
-            mediaVisibilityService.syncVisibility(media.getId());
-        } catch (Exception e) {
-            logger.error(
-                "can not move s3 objects of media: {} to {} prefix, kept the current keys",
-                media.getId(),
-                media.isPublicMedia() ? "public" : "private",
-                e
-            );
+        if (media != null) {
+            mediaVisibilityService.syncVisibilityQuietly(media.getId());
         }
     }
 }

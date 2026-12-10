@@ -37,6 +37,42 @@ public final class S3StorageObjectKeys {
         return key != null && key.startsWith(publicKeyPrefix(prefix));
     }
 
+    public static boolean isPrivateKey(String prefix, String key) {
+        return isUnderVisibility(prefix, key, false);
+    }
+
+    public static boolean isUnderVisibility(String prefix, String key, boolean publicMedia) {
+        return key != null && key.startsWith(visibilityPrefix(prefix, publicMedia) + "/");
+    }
+
+    public static String moveKey(
+        String prefix,
+        String key,
+        boolean publicMedia,
+        String mediaFolder,
+        String newVersion
+    ) {
+        if (getVisibilityOrNull(prefix, key) != null) {
+            return changeVisibility(prefix, key, publicMedia, newVersion);
+        }
+        return buildObjectKey(
+            prefix,
+            publicMedia,
+            mediaFolder,
+            newVersion,
+            getFileName(key)
+        );
+    }
+
+    public static String getParentPath(String key) {
+        int index = key.lastIndexOf('/');
+        return index < 0 ? "" : key.substring(0, index);
+    }
+
+    public static String getFileName(String key) {
+        return key.substring(key.lastIndexOf('/') + 1);
+    }
+
     public static Boolean getVisibilityOrNull(String prefix, String key) {
         if (key == null) {
             return null;

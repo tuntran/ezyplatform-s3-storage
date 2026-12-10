@@ -1,7 +1,9 @@
 package com.tuntran.ezyplatform.s3storage.web.media;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tuntran.ezyplatform.s3storage.web.service.WebS3StorageMediaAccess;
 import com.tuntran.ezyplatform.s3storage.web.service.WebS3StorageMediaObjectService;
+import com.tuntran.ezyplatform.s3storage.web.service.WebS3StorageMediaVisibilityService;
 import com.tuntran.ezyplatform.s3storage.web.service.WebS3StorageSettingService;
 import com.tuntran.ezyplatform.s3storage.media.S3StorageMediaUpDownloader;
 import com.tvd12.ezyfox.bean.EzySingletonFactory;
@@ -20,6 +22,8 @@ public class WebS3StorageMediaUpDownloader extends S3StorageMediaUpDownloader {
     public WebS3StorageMediaUpDownloader(
         WebS3StorageSettingService s3StorageSettingService,
         WebS3StorageMediaObjectService mediaObjectService,
+        WebS3StorageMediaVisibilityService mediaVisibilityService,
+        WebS3StorageMediaAccess mediaAccess,
         WebSettingService settingService,
         WebMediaService mediaService,
         WebFileSystemManager fileSystemManager,
@@ -33,6 +37,8 @@ public class WebS3StorageMediaUpDownloader extends S3StorageMediaUpDownloader {
             new Dependencies(
                 s3StorageSettingService,
                 mediaObjectService,
+                mediaVisibilityService,
+                mediaAccess,
                 settingService,
                 mediaService,
                 fileSystemManager,

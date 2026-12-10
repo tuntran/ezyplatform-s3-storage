@@ -1,6 +1,7 @@
 package com.tuntran.ezyplatform.s3storage.admin.test.service;
 
 import com.tuntran.ezyplatform.s3storage.admin.model.S3StorageMigrationResult;
+import com.tuntran.ezyplatform.s3storage.admin.service.AdminS3StorageMediaAccess;
 import com.tuntran.ezyplatform.s3storage.admin.service.AdminS3StorageMediaMigrator;
 import com.tuntran.ezyplatform.s3storage.admin.service.AdminS3StorageMediaObjectService;
 import com.tuntran.ezyplatform.s3storage.admin.service.AdminS3StorageMediaVisibilityService;
@@ -51,6 +52,7 @@ public class AdminS3StorageMediaMigratorTest {
     private S3StorageClient client;
     private AdminS3StorageMediaObjectService mediaObjectService;
     private AdminS3StorageMediaVisibilityService mediaVisibilityService;
+    private AdminS3StorageMediaAccess mediaAccess;
     private AdminMediaService mediaService;
     private AdminDataMetaService dataMetaService;
     private AdminS3StorageMediaMigrator instance;
@@ -64,6 +66,10 @@ public class AdminS3StorageMediaMigratorTest {
         when(settingService.getClient()).thenReturn(client);
         mediaObjectService = mock(AdminS3StorageMediaObjectService.class);
         mediaVisibilityService = mock(AdminS3StorageMediaVisibilityService.class);
+        mediaAccess = mock(AdminS3StorageMediaAccess.class);
+        when(mediaAccess.isAnonymouslyReadable(any(MediaModel.class))).thenAnswer(
+            it -> ((MediaModel) it.getArguments()[0]).isPublicMedia()
+        );
         mediaService = mock(AdminMediaService.class);
         dataMetaService = mock(AdminDataMetaService.class);
         when(
@@ -85,6 +91,7 @@ public class AdminS3StorageMediaMigratorTest {
             settingService,
             mediaObjectService,
             mediaVisibilityService,
+            mediaAccess,
             mediaService,
             dataMetaService,
             fileSystemManager
@@ -192,7 +199,7 @@ public class AdminS3StorageMediaMigratorTest {
         assertEquals(extraKeys.size(), 2);
         assertEquals(extraKeys.get("original_a.png"), putKeys.get(1));
         assertEquals(extraKeys.get("replaced_1_a.jpg"), putKeys.get(2));
-        verify(mediaVisibilityService).syncVisibility(1L);
+        verify(mediaVisibilityService).syncVisibilityQuietly(1L);
         assertTrue(mediaFile.isFile());
         assertTrue(originalFile.isFile());
         assertTrue(replacedFile.isFile());
@@ -282,7 +289,7 @@ public class AdminS3StorageMediaMigratorTest {
         assertThrows(IllegalStateException.class, () -> instance.migrate(media));
 
         verify(client).removeObject(anyString());
-        verify(mediaVisibilityService, never()).syncVisibility(anyLong());
+        verify(mediaVisibilityService, never()).syncVisibilityQuietly(anyLong());
     }
 
     @Test
@@ -309,9 +316,23 @@ public class AdminS3StorageMediaMigratorTest {
         writeFile("images", "a.png", "png");
         MediaModel media = newMedia(1L, "a.png", true);
         when(mediaService.getMediaById(1L)).thenReturn(media);
-        when(mediaVisibilityService.syncVisibility(1L)).thenThrow(new S3StorageException("x"));
+        when(mediaVisibilityService.syncVisibilityQuietly(1L)).thenReturn(false);
 
         assertEquals(instance.migrate(media), S3StorageMigrationResult.MIGRATED);
+    }
+
+    @Test
+    public void restrictedPublicMediaIsMigratedToPrivateTest() throws Exception {
+        writeFile("images", "a.png", "png");
+        MediaModel media = newMedia(1L, "a.png", true);
+        when(mediaService.getMediaById(1L)).thenReturn(media);
+        when(mediaAccess.isAnonymouslyReadable(media)).thenReturn(false);
+
+        assertEquals(instance.migrate(media), S3StorageMigrationResult.MIGRATED);
+
+        ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
+        verify(client).putObject(any(File.class), key.capture(), anyString(), eq(PRIVATE_CACHE));
+        assertTrue(key.getValue().startsWith("site/private/images/"), key.getValue());
     }
 
     @Test
