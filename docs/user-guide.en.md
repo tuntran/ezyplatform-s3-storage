@@ -57,8 +57,11 @@ remembers its full object key, but the plugin always reads from the bucket in
 the current settings. Moving to another bucket or endpoint later makes existing
 S3 media unreachable until you copy the objects yourself. Old objects listed
 under **Background retries** remember the bucket they were created in; after a
-bucket or endpoint change they are not deleted from the new bucket, stay in the
-list as failing, and must be deleted from the old bucket by hand. Media stored under an
+bucket or endpoint change they are not deleted from the new bucket and are
+skipped quietly (no retry count, no error log). Delete them from the old bucket
+by hand. To clear the rows, delete from `ezy_unique_data` where
+`data_type = 's3_storage_stale_object'` (back up the table first). Writing the endpoint
+differently (trailing slash, upper case, default port) does not count as another bucket. Media stored under an
 old prefix keep working through signed links. The next time such a media is
 updated, deleted or retried, its objects are moved into the current prefix. A
 restricted media whose object cannot be moved out of the old prefix is not
@@ -95,8 +98,12 @@ status:
   that rule in the provider console, then click **Check again**. This state is
   shown instead of **Readable**, even when `public/` is readable. While the
   status is this one, the plugin cannot be enabled: the switch shows an error
-  until the rule is removed. If the plugin is already enabled and a later check
-  finds `private/` exposed, it stays enabled and the page shows the warning.
+  until the rule is removed. Saving settings while the plugin is enabled is
+  blocked the same way when you change the endpoint, bucket, prefix, access key,
+  secret or CDN URL and the new location exposes `private/` (or cannot be
+  reached); the saved settings stay unchanged. If the plugin is already enabled
+  and a later check of the saved settings finds `private/` exposed, it stays
+  enabled and the page shows the warning.
 - **Not readable**: the anonymous download failed or returned other content.
 - **Unknown**: the check could not run, for example because the settings are
   incomplete or the endpoint is unreachable.

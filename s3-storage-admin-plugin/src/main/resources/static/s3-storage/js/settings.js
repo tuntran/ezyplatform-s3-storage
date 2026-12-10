@@ -111,6 +111,13 @@ s3Storage.saveSettings = function() {
             s3Storage.checkPublicRead();
         })
         .fail(function(xhr) {
+            var data = s3Storage.errorDataOf(xhr);
+            if (data && data.reason) {
+                var text = s3Storage.failureText(data);
+                s3Storage.showStatusMessage(s3Storage.messages.saveFailed + ': ' + text);
+                ezyadmin.shortToast('bg-danger', s3Storage.messages.saveFailed, text);
+                return;
+            }
             ezyadmin.shortToast('bg-danger', s3Storage.messages.saveFailed);
             ezyadmin.processUpdateApiErrors(formData, xhr);
         })

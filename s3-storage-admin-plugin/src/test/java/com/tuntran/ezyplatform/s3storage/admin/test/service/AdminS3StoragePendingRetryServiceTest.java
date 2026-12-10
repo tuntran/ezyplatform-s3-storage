@@ -268,7 +268,18 @@ public class AdminS3StoragePendingRetryServiceTest {
         assertEquals(instance.retryPending(), 0);
         verify(client, never()).removeObject(any(String.class));
         verify(pendingService, never()).remove(any(S3StoragePendingItem.class));
-        verify(pendingService).recordFailure(item);
+        verify(pendingService, never()).recordFailure(any(S3StoragePendingItem.class));
+    }
+
+    @Test
+    public void staleObjectOfSameBucketWithDifferentEndpointFormIsRemovedTest() {
+        when(client.getLocation()).thenReturn("http://127.0.0.1:9100/media");
+        S3StoragePendingItem item = staleItem(3L, "p/public/a", "HTTP://127.0.0.1:9100/media/", 0);
+        stubItems(STALE_OBJECT, 0, item);
+
+        assertEquals(instance.retryPending(), 1);
+        verify(client).removeObject("p/public/a");
+        verify(pendingService).remove(item);
     }
 
     @Test

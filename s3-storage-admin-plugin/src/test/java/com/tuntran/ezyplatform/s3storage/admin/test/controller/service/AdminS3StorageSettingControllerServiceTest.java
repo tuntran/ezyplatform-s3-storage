@@ -74,6 +74,7 @@ public class AdminS3StorageSettingControllerServiceTest {
 
     @Test
     public void saveKeepsEnabledAndBlankSecretTest() {
+        when(settingService.newClient(any(S3StorageSettings.class))).thenReturn(client);
         AdminSaveS3StorageSettingsRequest request = newRequest();
         request.setSecretKey("");
         request.setPrefix("/new/prefix/");
@@ -89,6 +90,78 @@ public class AdminS3StorageSettingControllerServiceTest {
         assertNull(saved.getSecretKey());
         assertEquals(saved.getPrefix(), "new/prefix");
         assertEquals(saved.getPresignExpirySeconds(), 900);
+    }
+
+    @Test
+    public void saveWhileEnabledIsBlockedWhenNewBucketExposesPrivatePrefixTest() {
+        when(settingService.newClient(any(S3StorageSettings.class))).thenReturn(client);
+        when(client.isPrivatePrefixReadable()).thenReturn(true);
+        AdminSaveS3StorageSettingsRequest request = newRequest();
+        request.setBucket("exposed-bucket");
+
+        Map<String, Object> data = badRequestData(() -> service.saveSettings(request));
+
+        assertEquals(data.get("privateExposed"), "failed");
+        assertEquals(data.get("reason"), "privateExposed");
+        verify(client).close();
+        verify(settingService, never()).saveSettings(any(S3StorageSettings.class));
+    }
+
+    @Test
+    public void saveWhileEnabledIsBlockedWhenNewBucketIsUnreachableTest() {
+        when(settingService.newClient(any(S3StorageSettings.class))).thenReturn(client);
+        doThrow(new S3StorageException("boom")).when(client).testConnection();
+        AdminSaveS3StorageSettingsRequest request = newRequest();
+        request.setBucket("other-bucket");
+
+        Map<String, Object> data = badRequestData(() -> service.saveSettings(request));
+
+        assertEquals(data.get("connection"), "failed");
+        verify(settingService, never()).saveSettings(any(S3StorageSettings.class));
+    }
+
+    @Test
+    public void saveWhileEnabledWithSafeNewBucketSavesTest() {
+        when(settingService.newClient(any(S3StorageSettings.class))).thenReturn(client);
+        when(client.isPrivatePrefixReadable()).thenReturn(false);
+        AdminSaveS3StorageSettingsRequest request = newRequest();
+        request.setBucket("safe-bucket");
+
+        service.saveSettings(request);
+
+        verify(settingService).saveSettings(any(S3StorageSettings.class));
+    }
+
+    @Test
+    public void saveWhileEnabledWithoutConnectionChangeDoesNotProbeTest() {
+        AdminSaveS3StorageSettingsRequest request = newRequest();
+        request.setSecretKey("");
+        request.setPresignExpirySeconds("900");
+        S3StorageSettings current = completeSettings(true);
+        request.setEndpoint(current.getEndpoint());
+        request.setRegion(current.getRegion());
+        request.setBucket(current.getBucket());
+        request.setAccessKey(current.getAccessKey());
+        request.setPathStyle(current.isPathStyle());
+        request.setPrefix(current.getPrefix());
+        request.setPublicBaseUrl(current.getPublicBaseUrl());
+
+        service.saveSettings(request);
+
+        verify(settingService, never()).newClient(any(S3StorageSettings.class));
+        verify(settingService).saveSettings(any(S3StorageSettings.class));
+    }
+
+    @Test
+    public void saveWhileDisabledDoesNotProbeTest() {
+        when(settingService.getSettings()).thenReturn(completeSettings(false));
+        AdminSaveS3StorageSettingsRequest request = newRequest();
+        request.setBucket("exposed-bucket");
+
+        service.saveSettings(request);
+
+        verify(settingService, never()).newClient(any(S3StorageSettings.class));
+        verify(settingService).saveSettings(any(S3StorageSettings.class));
     }
 
     @Test

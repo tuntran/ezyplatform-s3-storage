@@ -26,6 +26,7 @@ import java.util.Map;
 
 import static com.tuntran.ezyplatform.s3storage.admin.model.S3StorageFailure.REASON_PRIVATE_EXPOSED;
 import static com.tuntran.ezyplatform.s3storage.admin.model.S3StorageFailure.REASON_SETTINGS_INCOMPLETE;
+import static com.tvd12.ezyfox.io.EzyStrings.isBlank;
 import static java.util.Collections.singletonMap;
 
 @EzySingleton
@@ -65,9 +66,51 @@ public class AdminS3StorageSettingControllerService extends EzyLoggable {
     ) {
         settingsValidator.validate(request, settingService.hasSecretKey());
         S3StorageSettings settings = requestToModelConverter.toSettings(request);
-        settings.setEnabled(settingService.getSettings().isEnabled());
+        S3StorageSettings current = settingService.getSettings();
+        settings.setEnabled(current.isEnabled());
+        if (current.isEnabled() && changesConnection(current, settings)) {
+            requirePrivatePrefixNotExposed(settings);
+        }
         settingService.saveSettings(settings);
         return getSettings();
+    }
+
+    private void requirePrivatePrefixNotExposed(S3StorageSettings settings) {
+        boolean privateExposed;
+        try (S3StorageClient client = settingService.newClient(settings)) {
+            client.testConnection();
+            privateExposed = client.isPrivatePrefixReadable();
+        } catch (RuntimeException e) {
+            S3StorageFailure failure = AdminS3StorageFailures.of(e);
+            logger.info(
+                "s3 storage settings are not saved, connection failed, reason: {}, detail: {}",
+                failure.getReason(),
+                failure.getDetail()
+            );
+            throw newFailureException("connection", failure);
+        }
+        if (privateExposed) {
+            logger.warn("s3 storage settings are not saved, private prefix is readable");
+            throw newFailureException(
+                "privateExposed",
+                new S3StorageFailure(REASON_PRIVATE_EXPOSED, null)
+            );
+        }
+    }
+
+    private static boolean changesConnection(
+        S3StorageSettings current,
+        S3StorageSettings next
+    ) {
+        S3StorageSettings left = AdminS3StorageSettingService.normalize(current.copy());
+        S3StorageSettings right = AdminS3StorageSettingService.normalize(next.copy());
+        left.setSecretKey(null);
+        right.setSecretKey(isBlank(next.getSecretKey()) ? null : next.getSecretKey());
+        left.setPresignExpirySeconds(0);
+        right.setPresignExpirySeconds(0);
+        left.setEnabled(false);
+        right.setEnabled(false);
+        return !left.equals(right);
     }
 
     public AdminS3StorageConnectionResponse testConnection(

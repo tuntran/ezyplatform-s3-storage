@@ -912,6 +912,22 @@ json.dump(form, open(sys.argv[2], "w", encoding="utf-8"))
         local exposed_enable_reason
         exposed_enable_reason=$(json_get "$WORK/s3-exposed-enable.body" "d.get('data',d).get('reason')")
         verdict DM7.enable-blocked-when-private-exposed "$([ "$exposed_enable_code" = 400 ] && [ "$exposed_enable_reason" = privateExposed ] && echo 1 || echo 0)" "whole-bucket public policy: enable status=$exposed_enable_code reason=$exposed_enable_reason"
+        python3 -I -c '
+import json, sys
+form = json.load(open(sys.argv[1], encoding="utf-8"))
+form["prefix"] = (form.get("prefix") or "") + "-moved"
+json.dump(form, open(sys.argv[2], "w", encoding="utf-8"))
+' "$WORK/connection-form.json" "$WORK/moved-form.json" 2>/dev/null
+        http GET "$ADMIN_URL/s3-storage/api/v1/settings" "$WORK/s-before-save" -H "@$ADMIN_HDR"
+        local prefix_before="$(json_get "$WORK/s-before-save.body" "d['prefix']")"
+        local enabled_before="$(json_get "$WORK/s-before-save.body" "d['active']")"
+        http PUT "$ADMIN_URL/s3-storage/api/v1/settings" "$WORK/s-save-exposed" -H "@$ADMIN_HDR" \
+            -H "Content-Type: application/json" --data-binary "@$WORK/moved-form.json"
+        local save_code="$HTTP_CODE" save_reason
+        save_reason=$(json_get "$WORK/s-save-exposed.body" "d.get('data',d).get('reason')")
+        http GET "$ADMIN_URL/s3-storage/api/v1/settings" "$WORK/s-after-save" -H "@$ADMIN_HDR"
+        local prefix_after="$(json_get "$WORK/s-after-save.body" "d['prefix']")"
+        verdict DM7.save-blocked-when-enabled-and-private-exposed "$([ "$enabled_before" = true ] && [ "$save_code" = 400 ] && [ "$save_reason" = privateExposed ] && [ "$prefix_before" = "$prefix_after" ] && echo 1 || echo 0)" "plugin active=$enabled_before, whole-bucket public policy: save with changed prefix status=$save_code reason=$save_reason prefixUnchanged=$([ "$prefix_before" = "$prefix_after" ] && echo yes || echo no)"
         restore_policy
         http GET "$ADMIN_URL/s3-storage/api/v1/settings/public-read" "$WORK/s3-restored" -H "@$ADMIN_HDR"
         restored_status=$(json_get "$WORK/s3-restored.body" "d['status']")

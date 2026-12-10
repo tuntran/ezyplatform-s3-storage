@@ -3,6 +3,7 @@ package com.tuntran.ezyplatform.s3storage.client;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageObjectInfo;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageSettings;
+import com.tuntran.ezyplatform.s3storage.util.S3StorageLocations;
 import com.tuntran.ezyplatform.s3storage.util.S3StorageObjectKeys;
 import com.tuntran.ezyplatform.s3storage.util.S3StoragePolicies;
 import com.tuntran.ezyplatform.s3storage.util.S3StorageUrls;
@@ -83,7 +84,7 @@ public class S3StorageClient extends EzyLoggable implements AutoCloseable {
     }
 
     public String getLocation() {
-        return settings.getEndpoint() + "/" + bucket;
+        return S3StorageLocations.locationOf(settings.getEndpoint(), bucket);
     }
 
     public void putObject(

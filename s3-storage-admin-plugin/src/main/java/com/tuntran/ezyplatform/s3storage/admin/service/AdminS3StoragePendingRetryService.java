@@ -2,6 +2,7 @@ package com.tuntran.ezyplatform.s3storage.admin.service;
 
 import com.tuntran.ezyplatform.s3storage.media.S3StorageMediaFiles;
 import com.tuntran.ezyplatform.s3storage.model.S3StoragePendingItem;
+import com.tuntran.ezyplatform.s3storage.util.S3StorageLocations;
 import com.tvd12.ezyfox.bean.annotation.EzyAutoBind;
 import com.tvd12.ezyfox.bean.annotation.EzyPostInit;
 import com.tvd12.ezyfox.bean.annotation.EzySingleton;
@@ -111,7 +112,7 @@ public class AdminS3StoragePendingRetryService extends EzyLoggable implements Ez
             int removed = 0;
             for (; index < items.size() && processed < BATCH_SIZE; ++index) {
                 S3StoragePendingItem item = items.get(index);
-                if (item.getNextAttemptAt() > now) {
+                if (item.getNextAttemptAt() > now || isOfAnotherBucket(item)) {
                     continue;
                 }
                 ++processed;
@@ -197,17 +198,20 @@ public class AdminS3StoragePendingRetryService extends EzyLoggable implements Ez
         return true;
     }
 
+    private boolean isOfAnotherBucket(S3StoragePendingItem item) {
+        if (item.getKind() != S3StoragePendingItem.Kind.STALE_OBJECT) {
+            return false;
+        }
+        String location = item.getLocation();
+        return !isBlank(location)
+            && !S3StorageLocations.normalizeLocation(location).equals(
+                s3StorageSettingService.getClient().getLocation()
+            );
+    }
+
     private boolean retryStaleObject(S3StoragePendingItem item) {
         String objectKey = item.getObjectKey();
         if (!isBlank(objectKey)) {
-            String location = item.getLocation();
-            if (!isBlank(location)
-                && !location.equals(s3StorageSettingService.getClient().getLocation())
-            ) {
-                throw new IllegalStateException(
-                    "object belongs to another bucket: " + location
-                );
-            }
             if (!mediaVisibilityService.isKeyReferenced(item.getMediaId(), objectKey)
                 && !mediaFiles.removeObjects(Collections.singleton(objectKey))
             ) {

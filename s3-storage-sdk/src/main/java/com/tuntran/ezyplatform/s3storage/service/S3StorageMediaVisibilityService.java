@@ -4,6 +4,8 @@ import com.tuntran.ezyplatform.s3storage.client.S3StorageClient;
 import com.tuntran.ezyplatform.s3storage.client.S3StorageException;
 import com.tuntran.ezyplatform.s3storage.media.S3StorageMediaFiles;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageMediaObject;
+import com.tuntran.ezyplatform.s3storage.model.S3StorageSettings;
+import com.tuntran.ezyplatform.s3storage.util.S3StorageLocations;
 import com.tuntran.ezyplatform.s3storage.util.S3StorageObjectKeys;
 import com.tvd12.ezyfox.util.EzyDestroyable;
 import com.tvd12.ezyfox.util.EzyLoggable;
@@ -34,6 +36,7 @@ import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.MAX_
 import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.REQUEST_SYNC_INTERVAL_MILLIS;
 import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.REQUEST_SYNC_TIMEOUT_MILLIS;
 import static com.tuntran.ezyplatform.s3storage.util.S3StorageCacheControls.objectCacheControl;
+import static com.tvd12.ezyfox.io.EzyStrings.isBlank;
 import static org.youngmonkeys.ezyplatform.util.MediaTypes.getMediaFolder;
 
 public class S3StorageMediaVisibilityService extends EzyLoggable implements EzyDestroyable {
@@ -253,7 +256,13 @@ public class S3StorageMediaVisibilityService extends EzyLoggable implements EzyD
             return s3StorageSettingService.getClient().getLocation();
         } catch (RuntimeException e) {
             logger.warn("can not read current s3 location", e);
-            return null;
+            S3StorageSettings settings = s3StorageSettingService.getSettings();
+            return isBlank(settings.getBucket())
+                ? null
+                : S3StorageLocations.locationOf(
+                    settings.getEndpoint(),
+                    settings.getBucket().trim()
+                );
         }
     }
 

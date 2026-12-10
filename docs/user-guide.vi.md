@@ -57,7 +57,10 @@ nhớ toàn bộ key của object, nhưng plugin luôn đọc từ bucket trong 
 tại. Nếu sau này đổi sang bucket hoặc endpoint khác, media cũ trên S3 sẽ không
 mở được cho tới khi bạn tự chép object sang. Các object cũ trong mục **Thử lại
 nền** nhớ bucket nơi chúng được tạo; sau khi đổi bucket hoặc endpoint chúng không bị xoá
-khỏi bucket mới mà ở lại danh sách ở trạng thái lỗi, và bạn phải tự xoá khỏi bucket cũ. Media nằm dưới tiền tố cũ vẫn mở
+khỏi bucket mới mà bị bỏ qua lặng lẽ (không tăng số lần thử, không ghi log ERROR). Bạn tự xoá
+chúng khỏi bucket cũ. Để dọn các dòng này, xoá trong bảng `ezy_unique_data` các dòng có
+`data_type = 's3_storage_stale_object'` (sao lưu bảng trước). Viết endpoint khác kiểu
+(thêm dấu `/` cuối, chữ hoa, cổng mặc định) không bị coi là bucket khác. Media nằm dưới tiền tố cũ vẫn mở
 được qua link ký. Lần tới khi media đó được cập nhật, bị xoá hoặc được thử lại,
 các object của nó sẽ được chuyển vào tiền tố hiện tại. Media bị giới hạn mà
 object không chuyển ra khỏi tiền tố cũ được thì không được phục vụ (404).
@@ -93,8 +96,11 @@ trạng thái **Đọc ẩn danh**:
   bị hạn chế và media trả phí. Trang hiện cảnh báo. Hãy gỡ quy tắc đó trong trang
   của nhà cung cấp rồi bấm **Kiểm tra lại**. Trạng thái này thay cho **Đọc được**,
   kể cả khi `public/` đọc được. Khi ở trạng thái này, không bật được plugin: công tắc
-  báo lỗi cho tới khi gỡ quy tắc đó. Nếu plugin đã bật mà lần kiểm tra sau thấy
-  `private/` bị lộ, plugin vẫn chạy và trang chỉ hiện cảnh báo.
+  báo lỗi cho tới khi gỡ quy tắc đó. Khi plugin đang bật, việc lưu cài đặt cũng bị
+  chặn tương tự nếu bạn đổi endpoint, bucket, tiền tố, access key, secret hoặc URL CDN
+  mà vị trí mới làm lộ `private/` (hoặc không kết nối được); cài đặt đã lưu giữ nguyên.
+  Nếu plugin đã bật mà lần kiểm tra sau trên cài đặt đã lưu thấy `private/` bị lộ,
+  plugin vẫn chạy và trang chỉ hiện cảnh báo.
 - **Không đọc được**: tải ẩn danh thất bại hoặc trả về nội dung khác.
 - **Không rõ**: không chạy được phép kiểm tra, ví dụ vì cài đặt chưa đủ hoặc
   không kết nối được endpoint.

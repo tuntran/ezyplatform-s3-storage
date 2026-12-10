@@ -250,8 +250,11 @@ last page, so rows that keep failing cannot starve the others.
   run once more; if that second run fails, the media is recorded again. This
   closes the window in which a new failure from another thread or JVM could be
   lost with the deleted row.
-- Stale object: skip the delete and keep the row (counted as failing) when its
-  location is another bucket or endpoint than the current one; drop the row
+- Stale object: skip the row without recording a failure or an error log, and
+  without using the batch quota, when its location (compared after lower-casing
+  scheme and host, dropping a default port and trailing slashes) is another bucket or
+  endpoint than the current one; a row without a location falls back to the saved settings
+  when the row is written; drop the row
   without deleting when the media's meta references the key; otherwise delete
   the object, then the row.
 
@@ -343,7 +346,7 @@ or ACL that makes the whole bucket public) the status is `PRIVATE_EXPOSED` (with
 CDN URL and the bucket endpoint), never
 `READABLE`, a WARN is logged and the settings page shows a red warning. Otherwise
 the status is `READABLE` or `NOT_READABLE` from the public probe, or `UNKNOWN`
-when a probe fails. `enable` runs the same private probe after the connection test and refuses with reason `privateExposed` while it is readable; a plugin that is already enabled keeps running and only shows the warning. `markPending` also pulls a row whose next attempt is further than the 5-minute cap back to the cap, so rows left by an older version do not wait longer.
+when a probe fails. `enable` runs the same private probe after the connection test and refuses with reason `privateExposed` while it is readable; saving settings while enabled runs the same connection test and private probe on the new settings (only when endpoint, region, bucket, access key, secret, path style, prefix or CDN URL changed) and refuses with `connection` or `privateExposed`, leaving the saved settings unchanged; a plugin that is already enabled keeps running and only shows the warning when a later check of the saved settings finds `private/` exposed. `markPending` also pulls a row whose next attempt is further than the 5-minute cap back to the cap, so rows left by an older version do not wait longer.
 
 ## Lifecycle
 
