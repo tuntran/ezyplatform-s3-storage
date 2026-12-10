@@ -11,7 +11,6 @@ import org.youngmonkeys.ezyplatform.model.UniqueDataModel;
 import org.youngmonkeys.ezyplatform.repo.UniqueDataRepository;
 import org.youngmonkeys.ezyplatform.service.UniqueDataService;
 
-import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -24,6 +23,8 @@ import static org.youngmonkeys.ezyplatform.constant.CommonTableNames.TABLE_NAME_
 public class S3StorageMediaObjectService extends EzyLoggable {
 
     public static final String FIELD_EXTRA_KEYS = "extraKeys";
+    public static final String FIELD_WIDTH = "width";
+    public static final String FIELD_HEIGHT = "height";
 
     private final UniqueDataService uniqueDataService;
     private final UniqueDataRepository uniqueDataRepository;
@@ -49,10 +50,7 @@ public class S3StorageMediaObjectService extends EzyLoggable {
         if (data == null || isBlank(data.getTextValue())) {
             return null;
         }
-        return new S3StorageMediaObject(
-            data.getTextValue(),
-            readExtraKeys(mediaId, data.getMetadata())
-        );
+        return readMediaObject(mediaId, data.getTextValue(), data.getMetadata());
     }
 
     public void saveMediaObject(long mediaId, S3StorageMediaObject mediaObject) {
@@ -63,7 +61,7 @@ public class S3StorageMediaObjectService extends EzyLoggable {
                 .dataId(mediaId)
                 .uniqueKey(META_KEY_OBJECT_KEY)
                 .textValue(mediaObject.getKey())
-                .metadata(writeExtraKeys(mediaObject.getExtraKeys()))
+                .metadata(writeMetadata(mediaObject))
                 .build()
         );
     }
@@ -87,36 +85,53 @@ public class S3StorageMediaObjectService extends EzyLoggable {
         }
     }
 
-    private String writeExtraKeys(Map<String, String> extraKeys) {
-        if (extraKeys.isEmpty()) {
+    private String writeMetadata(S3StorageMediaObject mediaObject) {
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        if (!mediaObject.getExtraKeys().isEmpty()) {
+            metadata.put(FIELD_EXTRA_KEYS, mediaObject.getExtraKeys());
+        }
+        if (mediaObject.getWidth() > 0 && mediaObject.getHeight() > 0) {
+            metadata.put(FIELD_WIDTH, mediaObject.getWidth());
+            metadata.put(FIELD_HEIGHT, mediaObject.getHeight());
+        }
+        if (metadata.isEmpty()) {
             return null;
         }
         try {
-            return objectMapper.writeValueAsString(
-                Collections.singletonMap(FIELD_EXTRA_KEYS, extraKeys)
-            );
+            return objectMapper.writeValueAsString(metadata);
         } catch (JsonProcessingException e) {
             throw new S3StorageException("can not write media object metadata", e);
         }
     }
 
-    private Map<String, String> readExtraKeys(long mediaId, String metadata) {
-        Map<String, String> answer = new LinkedHashMap<>();
+    private S3StorageMediaObject readMediaObject(
+        long mediaId,
+        String key,
+        String metadata
+    ) {
+        Map<String, String> extraKeys = new LinkedHashMap<>();
         if (isBlank(metadata)) {
-            return answer;
+            return new S3StorageMediaObject(key, extraKeys);
         }
+        JsonNode root;
         try {
-            JsonNode extraKeys = objectMapper.readTree(metadata).path(FIELD_EXTRA_KEYS);
-            Iterator<Map.Entry<String, JsonNode>> fields = extraKeys.fields();
-            while (fields.hasNext()) {
-                Map.Entry<String, JsonNode> field = fields.next();
-                if (field.getValue().isTextual() && !isBlank(field.getValue().asText())) {
-                    answer.put(field.getKey(), field.getValue().asText());
-                }
-            }
+            root = objectMapper.readTree(metadata);
         } catch (JsonProcessingException e) {
             logger.warn("invalid s3 storage metadata of media: {}", mediaId, e);
+            return new S3StorageMediaObject(key, extraKeys);
         }
-        return answer;
+        Iterator<Map.Entry<String, JsonNode>> fields = root.path(FIELD_EXTRA_KEYS).fields();
+        while (fields.hasNext()) {
+            Map.Entry<String, JsonNode> field = fields.next();
+            if (field.getValue().isTextual() && !isBlank(field.getValue().asText())) {
+                extraKeys.put(field.getKey(), field.getValue().asText());
+            }
+        }
+        return new S3StorageMediaObject(
+            key,
+            extraKeys,
+            root.path(FIELD_WIDTH).asInt(0),
+            root.path(FIELD_HEIGHT).asInt(0)
+        );
     }
 }

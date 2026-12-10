@@ -39,12 +39,13 @@ public class S3StorageMediaObjectTest {
     public void replaceWithoutKeepingOldObjectTest() {
         S3StorageMediaObject oldObject = new S3StorageMediaObject("k/v1/a.png");
         S3StorageMediaObject newObject = oldObject.replace(
-            "k/v2/a.png",
-            Collections.emptyMap(),
+            new S3StorageMediaObject("k/v2/a.png", Collections.emptyMap(), 3, 4),
             null
         );
         assertEquals(newObject.getKey(), "k/v2/a.png");
         assertTrue(newObject.getExtraKeys().isEmpty());
+        assertEquals(newObject.getWidth(), 3);
+        assertEquals(newObject.getHeight(), 4);
         assertEquals(oldObject.getObsoleteKeys(newObject), Collections.singleton("k/v1/a.png"));
     }
 
@@ -55,8 +56,10 @@ public class S3StorageMediaObjectTest {
         extraKeys.put("original_a.png", "k/v1/original_a.png");
         S3StorageMediaObject oldObject = new S3StorageMediaObject("k/v1/a.png", extraKeys);
         S3StorageMediaObject newObject = oldObject.replace(
-            "k/v2/a.png",
-            Collections.singletonMap("original_a.png", "k/v2/original_a.png"),
+            new S3StorageMediaObject(
+                "k/v2/a.png",
+                Collections.singletonMap("original_a.png", "k/v2/original_a.png")
+            ),
             "replaced_2_a.png"
         );
         assertEquals(newObject.getKey(), "k/v2/a.png");
@@ -78,5 +81,17 @@ public class S3StorageMediaObjectTest {
                 )
             )
         );
+    }
+
+    @Test
+    public void negativeImageSizeIsZeroTest() {
+        S3StorageMediaObject object = new S3StorageMediaObject(
+            "k",
+            Collections.emptyMap(),
+            -1,
+            -2
+        );
+        assertEquals(object.getWidth(), 0);
+        assertEquals(object.getHeight(), 0);
     }
 }

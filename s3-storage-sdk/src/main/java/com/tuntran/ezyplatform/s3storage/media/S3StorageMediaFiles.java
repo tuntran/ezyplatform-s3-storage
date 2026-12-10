@@ -6,7 +6,10 @@ import com.tuntran.ezyplatform.s3storage.service.S3StorageMediaObjectService;
 import com.tuntran.ezyplatform.s3storage.util.S3StorageObjectKeys;
 import com.tvd12.ezyfox.util.EzyLoggable;
 import org.youngmonkeys.ezyplatform.data.FileMetadata;
+import org.youngmonkeys.ezyplatform.data.ImageSize;
 import org.youngmonkeys.ezyplatform.data.MediaFileSizeReductionResult;
+import org.youngmonkeys.ezyplatform.entity.MediaType;
+import org.youngmonkeys.ezyplatform.io.ImageProxy;
 
 import java.io.File;
 import java.io.IOException;
@@ -128,13 +131,16 @@ public class S3StorageMediaFiles extends EzyLoggable {
             }
             extraKeys.put(originalSizeFile.getName(), originalSizeKey);
         }
+        ImageSize imageSize = readImageSize(fileMetadata.getMediaType(), storedFile);
         return new S3StorageStoredMediaFile(
             storedFile,
             storedFileName,
             mimeType,
             reduceResult.getNewFileSizeOrDefault(storedFile.length()),
             key,
-            extraKeys
+            extraKeys,
+            imageSize.getWidth(),
+            imageSize.getHeight()
         );
     }
 
@@ -160,6 +166,13 @@ public class S3StorageMediaFiles extends EzyLoggable {
         } catch (RuntimeException e) {
             logger.warn("can not remove s3 object: {}", key, e);
         }
+    }
+
+    public static ImageSize readImageSize(MediaType mediaType, File file) {
+        if (mediaType != MediaType.IMAGE && mediaType != MediaType.AVATAR) {
+            return ImageSize.ZERO;
+        }
+        return ImageProxy.getImageSize(file);
     }
 
     private static File getOriginalSizeFile(

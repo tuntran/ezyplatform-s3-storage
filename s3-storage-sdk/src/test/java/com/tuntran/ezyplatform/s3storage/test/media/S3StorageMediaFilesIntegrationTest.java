@@ -23,6 +23,8 @@ import org.youngmonkeys.ezyplatform.data.FileMetadata;
 import org.youngmonkeys.ezyplatform.data.MediaFileSizeReductionResult;
 import org.youngmonkeys.ezyplatform.entity.MediaType;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -129,6 +131,7 @@ public class S3StorageMediaFilesIntegrationTest {
             assertEquals(stored.getMimeType(), "image/png");
             assertEquals(stored.getFileSize(), "public png bytes".length());
             assertTrue(stored.getExtraKeys().isEmpty());
+            assertEquals(stored.getWidth(), 0);
             assertTrue(
                 stored.getKey().matches("site/public/images/\\d{17}-[0-9a-f]{8}/cat\\.png"),
                 stored.getKey()
@@ -142,6 +145,27 @@ public class S3StorageMediaFilesIntegrationTest {
             mediaFiles.deleteTempFolder(tempFile);
         }
         assertFalse(tempFile.getParentFile().exists());
+    }
+
+    @Test
+    public void storeImageCapturesImageSizeTest() throws Exception {
+        File tempFile = mediaFiles.newTempFile("size.png");
+        ImageIO.write(new BufferedImage(7, 5, BufferedImage.TYPE_INT_RGB), "png", tempFile);
+        try {
+            S3StorageStoredMediaFile stored = mediaFiles.store(
+                tempFile,
+                "size.png",
+                newFileMetadata(),
+                MediaFileSizeReductionResult.NO,
+                true
+            );
+            assertEquals(stored.getWidth(), 7);
+            assertEquals(stored.getHeight(), 5);
+            assertEquals(stored.toMediaObject().getWidth(), 7);
+            assertEquals(stored.toMediaObject().getHeight(), 5);
+        } finally {
+            mediaFiles.deleteTempFolder(tempFile);
+        }
     }
 
     @Test

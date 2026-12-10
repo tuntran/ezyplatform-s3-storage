@@ -5,6 +5,7 @@ import com.tuntran.ezyplatform.s3storage.client.S3StorageClient;
 import com.tuntran.ezyplatform.s3storage.client.S3StorageException;
 import com.tuntran.ezyplatform.s3storage.media.S3StorageMediaUpDownloader;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageMediaObject;
+import com.tuntran.ezyplatform.s3storage.model.S3StorageObjectInfo;
 import com.tuntran.ezyplatform.s3storage.service.S3StorageMediaObjectService;
 import com.tuntran.ezyplatform.s3storage.service.S3StorageSettingService;
 import com.tvd12.ezyfox.stream.EzyInputStreamLoader;
@@ -24,6 +25,7 @@ import org.youngmonkeys.ezyplatform.manager.FileSystemManager;
 import org.youngmonkeys.ezyplatform.media.MediaDeleteArguments;
 import org.youngmonkeys.ezyplatform.media.MediaDownloadArguments;
 import org.youngmonkeys.ezyplatform.media.MediaUploadArguments;
+import org.youngmonkeys.ezyplatform.model.MediaDetailsModel;
 import org.youngmonkeys.ezyplatform.model.MediaModel;
 import org.youngmonkeys.ezyplatform.service.MediaService;
 import org.youngmonkeys.ezyplatform.service.SettingService;
@@ -44,6 +46,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
+import static org.testng.Assert.assertNull;
 import static org.testng.Assert.assertThrows;
 import static org.testng.Assert.assertTrue;
 
@@ -230,6 +233,65 @@ public class S3StorageMediaUpDownloaderTest {
         assertFalse(Files.exists(localFile.toPath()));
         verify(client, never()).removeObject(anyString());
         verify(mediaObjectService, never()).deleteMediaObject(anyLong());
+    }
+
+    @Test
+    public void getMediaDetailsOfLegacyMediaIsNullTest() {
+        assertNull(instance.getMediaDetails(1L, 0L, newMedia(9L, true)));
+    }
+
+    @Test
+    public void getMediaDetailsOfS3MediaTest() {
+        mockMediaObject(
+            10L,
+            new S3StorageMediaObject(PUBLIC_KEY, Collections.emptyMap(), 640, 480)
+        );
+        when(mediaService.getOriginalSizeFileNameByMediaId(10L)).thenReturn("original_a.png");
+        when(mediaService.isPaymentRequiredByMediaId(10L)).thenReturn(true);
+        when(mediaService.isAccessToOwnerOnlyByMediaId(10L)).thenReturn(true);
+        MediaModel media = MediaModel.builder()
+            .id(10L)
+            .name("a.png")
+            .type(MediaType.IMAGE)
+            .typeText("IMAGE")
+            .mimeType("image/png")
+            .fileSize(27782L)
+            .publicMedia(true)
+            .build();
+
+        MediaDetailsModel details = instance.getMediaDetails(1L, 0L, media);
+
+        assertEquals(details.getId(), 10L);
+        assertEquals(details.getName(), "a.png");
+        assertEquals(details.getSize(), 27782L);
+        assertEquals(details.getWidth(), 640L);
+        assertEquals(details.getHeight(), 480L);
+        assertEquals(details.getOriginalSizeFileName(), "original_a.png");
+        assertTrue(details.isPaymentRequired());
+        assertTrue(details.isAccessToOwnerOnly());
+        assertTrue(details.isPublicMedia());
+        verify(client, never()).statObject(anyString());
+    }
+
+    @Test
+    public void getMediaDetailsReadsSizeFromObjectWhenUnknownTest() {
+        mockMediaObject(11L, new S3StorageMediaObject(PRIVATE_KEY));
+        when(client.statObject(PRIVATE_KEY)).thenReturn(
+            S3StorageObjectInfo.builder().key(PRIVATE_KEY).size(123L).build()
+        );
+
+        assertEquals(instance.getMediaDetails(1L, 0L, newMedia(11L, false)).getSize(), 123L);
+    }
+
+    @Test
+    public void getMediaDetailsWhenStatFailsTest() {
+        mockMediaObject(12L, new S3StorageMediaObject(PRIVATE_KEY));
+        when(client.statObject(PRIVATE_KEY)).thenThrow(new S3StorageException("down"));
+
+        MediaDetailsModel details = instance.getMediaDetails(1L, 0L, newMedia(12L, false));
+
+        assertEquals(details.getSize(), 0L);
+        assertEquals(details.getWidth(), 0L);
     }
 
     @Test

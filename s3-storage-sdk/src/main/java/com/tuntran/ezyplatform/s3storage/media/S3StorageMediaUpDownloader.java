@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tuntran.ezyplatform.s3storage.client.S3StorageClient;
 import com.tuntran.ezyplatform.s3storage.client.S3StorageException;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageMediaObject;
+import com.tuntran.ezyplatform.s3storage.model.S3StorageObjectInfo;
 import com.tuntran.ezyplatform.s3storage.service.S3StorageMediaObjectService;
 import com.tuntran.ezyplatform.s3storage.service.S3StorageSettingService;
 import com.tuntran.ezyplatform.s3storage.util.S3StorageObjectKeys;
@@ -33,6 +34,7 @@ import org.youngmonkeys.ezyplatform.media.MediaDownloadArguments;
 import org.youngmonkeys.ezyplatform.media.MediaUpDownloader;
 import org.youngmonkeys.ezyplatform.media.MediaUploadArguments;
 import org.youngmonkeys.ezyplatform.model.AddMediaModel;
+import org.youngmonkeys.ezyplatform.model.MediaDetailsModel;
 import org.youngmonkeys.ezyplatform.model.MediaModel;
 import org.youngmonkeys.ezyplatform.model.ReplaceMediaModel;
 import org.youngmonkeys.ezyplatform.service.MediaService;
@@ -280,11 +282,7 @@ public abstract class S3StorageMediaUpDownloader
             : NULL_STRING;
         S3StorageMediaObject newObject = oldObject == null
             ? storedFile.toMediaObject()
-            : oldObject.replace(
-                storedFile.getKey(),
-                storedFile.getExtraKeys(),
-                replacedFileName
-            );
+            : oldObject.replace(storedFile.toMediaObject(), replacedFileName);
         MediaModel model;
         try {
             model = mediaService.replaceMedia(
@@ -449,6 +447,42 @@ public abstract class S3StorageMediaUpDownloader
             mediaFiles.removeObjectsQuietly(mediaObject.getAllKeys());
         } finally {
             mediaObjectService.deleteMediaObject(media.getId());
+        }
+    }
+
+    @Override
+    public MediaDetailsModel getMediaDetails(
+        long byAdminId,
+        long byUserId,
+        MediaModel media
+    ) {
+        long mediaId = media.getId();
+        S3StorageMediaObject mediaObject = mediaObjectService.getMediaObject(mediaId);
+        if (mediaObject == null) {
+            return null;
+        }
+        return MediaDetailsModel.fromMediaModel(media)
+            .width(mediaObject.getWidth())
+            .height(mediaObject.getHeight())
+            .size(getStoredFileSize(media, mediaObject))
+            .originalSizeFileName(mediaService.getOriginalSizeFileNameByMediaId(mediaId))
+            .paymentRequired(mediaService.isPaymentRequiredByMediaId(mediaId))
+            .accessToOwnerOnly(mediaService.isAccessToOwnerOnlyByMediaId(mediaId))
+            .build();
+    }
+
+    private long getStoredFileSize(MediaModel media, S3StorageMediaObject mediaObject) {
+        if (media.getFileSize() > ZERO_LONG) {
+            return media.getFileSize();
+        }
+        try {
+            S3StorageObjectInfo info = s3StorageSettingService
+                .getClient()
+                .statObject(mediaObject.getKey());
+            return info == null ? ZERO_LONG : info.getSize();
+        } catch (RuntimeException e) {
+            logger.warn("can not stat s3 object of media: {}", media.getId(), e);
+            return ZERO_LONG;
         }
     }
 

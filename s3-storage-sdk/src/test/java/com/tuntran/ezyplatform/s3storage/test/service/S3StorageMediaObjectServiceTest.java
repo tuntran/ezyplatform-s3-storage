@@ -86,6 +86,32 @@ public class S3StorageMediaObjectServiceTest {
     }
 
     @Test
+    public void saveAndReadImageSizeTest() {
+        S3StorageMediaObject object = new S3StorageMediaObject(
+            "p/public/images/v1/a.png",
+            Collections.emptyMap(),
+            640,
+            480
+        );
+        service.saveMediaObject(9L, object);
+        ArgumentCaptor<UniqueDataModel> captor = ArgumentCaptor.forClass(UniqueDataModel.class);
+        verify(uniqueDataService).saveDataMeta(captor.capture());
+        UniqueDataModel saved = captor.getValue();
+        assertEquals(saved.getMetadata(), "{\"width\":640,\"height\":480}");
+        when(
+            uniqueDataService.getUniqueDataByDataTypeAndDataIdAndUniqueKey(
+                MEDIA_TABLE,
+                9L,
+                META_KEY
+            )
+        ).thenReturn(saved);
+        S3StorageMediaObject read = service.getMediaObject(9L);
+        assertEquals(read, object);
+        assertEquals(read.getWidth(), 640);
+        assertEquals(read.getHeight(), 480);
+    }
+
+    @Test
     public void saveMediaObjectWithoutExtraKeysTest() {
         service.saveMediaObject(4L, new S3StorageMediaObject("k"));
         ArgumentCaptor<UniqueDataModel> captor = ArgumentCaptor.forClass(UniqueDataModel.class);
