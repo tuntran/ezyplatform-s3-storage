@@ -2,6 +2,7 @@ package com.tuntran.ezyplatform.s3storage.media;
 
 import com.tuntran.ezyplatform.s3storage.client.S3StorageClient;
 import com.tuntran.ezyplatform.s3storage.client.S3StorageException;
+import com.tuntran.ezyplatform.s3storage.model.S3StorageMediaObject;
 import com.tuntran.ezyplatform.s3storage.service.S3StorageMediaObjectService;
 import com.tuntran.ezyplatform.s3storage.util.S3StorageObjectKeys;
 import com.tvd12.ezyfox.util.EzyLoggable;
@@ -15,8 +16,10 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
@@ -142,6 +145,77 @@ public class S3StorageMediaFiles extends EzyLoggable {
             imageSize.getWidth(),
             imageSize.getHeight()
         );
+    }
+
+    public S3StorageMediaObject storeLocalFiles(
+        MediaType mediaType,
+        String mediaFolder,
+        boolean publicMedia,
+        File mediaFile,
+        String mimeType,
+        Map<File, String> extraFileMimeTypes
+    ) {
+        S3StorageClient client = clientSupplier.get();
+        String version = S3StorageObjectKeys.newVersion();
+        String cacheControl = objectCacheControl(publicMedia);
+        String key = buildLocalFileKey(client, publicMedia, mediaFolder, version, mediaFile);
+        Map<String, String> extraKeys = new LinkedHashMap<>();
+        for (File extraFile : extraFileMimeTypes.keySet()) {
+            extraKeys.put(
+                extraFile.getName(),
+                buildLocalFileKey(client, publicMedia, mediaFolder, version, extraFile)
+            );
+        }
+        List<String> storedKeys = new ArrayList<>();
+        try {
+            client.putObject(mediaFile, key, mimeType, cacheControl);
+            storedKeys.add(key);
+            for (Map.Entry<File, String> entry : extraFileMimeTypes.entrySet()) {
+                String extraKey = extraKeys.get(entry.getKey().getName());
+                client.putObject(entry.getKey(), extraKey, entry.getValue(), cacheControl);
+                storedKeys.add(extraKey);
+            }
+        } catch (RuntimeException e) {
+            for (String storedKey : storedKeys) {
+                removeObjectQuietly(client, storedKey);
+            }
+            throw e;
+        }
+        ImageSize imageSize = readImageSizeOrZero(mediaType, mediaFile);
+        return new S3StorageMediaObject(
+            key,
+            extraKeys,
+            imageSize.getWidth(),
+            imageSize.getHeight()
+        );
+    }
+
+    private static String buildLocalFileKey(
+        S3StorageClient client,
+        boolean publicMedia,
+        String mediaFolder,
+        String version,
+        File file
+    ) {
+        String key = S3StorageObjectKeys.buildObjectKey(
+            client.getPrefix(),
+            publicMedia,
+            mediaFolder,
+            version,
+            file.getName()
+        );
+        S3StorageMediaObjectService.validateKeyLength(key);
+        return key;
+    }
+
+    private ImageSize readImageSizeOrZero(MediaType mediaType, File file) {
+        try {
+            ImageSize imageSize = readImageSize(mediaType, file);
+            return imageSize == null ? ImageSize.ZERO : imageSize;
+        } catch (RuntimeException e) {
+            logger.info("can not read image size of: {}", file.getName(), e);
+            return ImageSize.ZERO;
+        }
     }
 
     public void removeObjectsQuietly(Collection<String> keys) {

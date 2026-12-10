@@ -7,6 +7,8 @@ public final class S3StorageConstants {
     public static final String SETTING_NAME_SECRET_KEY = "s3_storage_secret_key";
     public static final String SETTING_NAME_PREVIOUS_UP_DOWN_LOADER_NAME =
         "s3_storage_previous_media_up_down_loader_name";
+    public static final String SETTING_NAME_MIGRATION_PROGRESS =
+        "s3_storage_migration_progress";
     public static final String PUBLIC_FOLDER = "public";
     public static final String PRIVATE_FOLDER = "private";
     public static final String PUBLIC_READ_POLICY_SID = "S3StoragePublicRead";
