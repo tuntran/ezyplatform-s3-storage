@@ -4,7 +4,6 @@ import com.tuntran.ezyplatform.s3storage.admin.model.S3StorageMigrationResult;
 import com.tuntran.ezyplatform.s3storage.admin.service.AdminS3StorageMediaAccess;
 import com.tuntran.ezyplatform.s3storage.admin.service.AdminS3StorageMediaMigrator;
 import com.tuntran.ezyplatform.s3storage.admin.service.AdminS3StorageMediaObjectService;
-import com.tuntran.ezyplatform.s3storage.admin.service.AdminS3StorageMediaVisibilityService;
 import com.tuntran.ezyplatform.s3storage.admin.service.AdminS3StorageSettingService;
 import com.tuntran.ezyplatform.s3storage.client.S3StorageClient;
 import com.tuntran.ezyplatform.s3storage.client.S3StorageClientFactory;
@@ -119,7 +118,7 @@ public class AdminS3StorageMediaMigratorIntegrationTest {
         instance = new AdminS3StorageMediaMigrator(
             settingService,
             mediaObjectService,
-            mock(AdminS3StorageMediaVisibilityService.class),
+            AdminS3StorageMediaMigratorTest.newVisibilityService(client),
             newMediaAccess(),
             mediaService,
             dataMetaService,

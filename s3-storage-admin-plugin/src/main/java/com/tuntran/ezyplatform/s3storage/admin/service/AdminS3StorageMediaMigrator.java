@@ -29,6 +29,7 @@ import static org.youngmonkeys.ezyplatform.util.MediaTypes.getMediaFolder;
 public class AdminS3StorageMediaMigrator extends EzyLoggable {
 
     public static final int MAX_REPLACED_FILES = 1000;
+    public static final long LOCK_TIMEOUT_MILLIS = 10000L;
 
     private final AdminS3StorageMediaObjectService mediaObjectService;
     private final AdminS3StorageMediaVisibilityService mediaVisibilityService;
@@ -82,18 +83,29 @@ public class AdminS3StorageMediaMigrator extends EzyLoggable {
             mimeType,
             getExtraFileMimeTypes(media, mediaFolder, mimeType)
         );
+        try {
+            return mediaVisibilityService.tryWithMediaLock(
+                mediaId,
+                LOCK_TIMEOUT_MILLIS,
+                () -> saveMigratedObject(mediaId, mediaObject)
+            );
+        } catch (RuntimeException e) {
+            mediaVisibilityService.removeObjectsOrTrack(mediaId, mediaObject.getAllKeys());
+            throw e;
+        }
+    }
+
+    private S3StorageMigrationResult saveMigratedObject(
+        long mediaId,
+        S3StorageMediaObject mediaObject
+    ) {
         if (mediaObjectService.getMediaObject(mediaId) != null
             || mediaService.getMediaById(mediaId) == null
         ) {
-            mediaFiles.removeObjectsQuietly(mediaObject.getAllKeys());
+            mediaVisibilityService.removeObjectsOrTrack(mediaId, mediaObject.getAllKeys());
             return S3StorageMigrationResult.SKIPPED;
         }
-        try {
-            mediaObjectService.saveMediaObject(mediaId, mediaObject);
-        } catch (RuntimeException e) {
-            mediaFiles.removeObjectsQuietly(mediaObject.getAllKeys());
-            throw e;
-        }
+        mediaObjectService.saveMediaObject(mediaId, mediaObject);
         mediaVisibilityService.syncVisibilityQuietly(mediaId);
         return S3StorageMigrationResult.MIGRATED;
     }

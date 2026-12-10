@@ -10,6 +10,7 @@ import com.tuntran.ezyplatform.s3storage.client.S3StorageClient;
 import com.tuntran.ezyplatform.s3storage.client.S3StorageException;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageMediaObject;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Matchers;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
@@ -23,15 +24,19 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import static org.mockito.Matchers.any;
+import static org.mockito.Matchers.anyCollection;
 import static org.mockito.Matchers.anyInt;
 import static org.mockito.Matchers.anyLong;
 import static org.mockito.Matchers.anyString;
 import static org.mockito.Matchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -65,7 +70,7 @@ public class AdminS3StorageMediaMigratorTest {
         AdminS3StorageSettingService settingService = mock(AdminS3StorageSettingService.class);
         when(settingService.getClient()).thenReturn(client);
         mediaObjectService = mock(AdminS3StorageMediaObjectService.class);
-        mediaVisibilityService = mock(AdminS3StorageMediaVisibilityService.class);
+        mediaVisibilityService = newVisibilityService(client);
         mediaAccess = mock(AdminS3StorageMediaAccess.class);
         when(mediaAccess.isAnonymouslyReadable(any(MediaModel.class))).thenAnswer(
             it -> ((MediaModel) it.getArguments()[0]).isPublicMedia()
@@ -279,6 +284,21 @@ public class AdminS3StorageMediaMigratorTest {
     }
 
     @Test
+    public void busyMediaRemovesUploadedObjectsTest() throws Exception {
+        writeFile("images", "a.png", "png");
+        MediaModel media = newMedia(1L, "a.png", true);
+        when(mediaService.getMediaById(1L)).thenReturn(media);
+        doThrow(new S3StorageException("media: 1 is busy"))
+            .when(mediaVisibilityService)
+            .tryWithMediaLock(eq(1L), eq(10000L), Matchers.<Supplier<Object>>any());
+
+        assertThrows(S3StorageException.class, () -> instance.migrate(media));
+
+        verify(client).removeObject(anyString());
+        verify(mediaObjectService, never()).saveMediaObject(anyLong(), any());
+    }
+
+    @Test
     public void saveFailureRemovesUploadedObjectsTest() throws Exception {
         writeFile("images", "a.png", "png");
         MediaModel media = newMedia(1L, "a.png", true);
@@ -380,5 +400,21 @@ public class AdminS3StorageMediaMigratorTest {
             }
         }
         Files.deleteIfExists(file.toPath());
+    }
+
+    @SuppressWarnings("unchecked")
+    static AdminS3StorageMediaVisibilityService newVisibilityService(S3StorageClient client) {
+        AdminS3StorageMediaVisibilityService service =
+            mock(AdminS3StorageMediaVisibilityService.class);
+        when(
+            service.tryWithMediaLock(anyLong(), anyLong(), Matchers.<Supplier<Object>>any())
+        ).thenAnswer(invocation -> ((Supplier<Object>) invocation.getArguments()[2]).get());
+        doAnswer(invocation -> {
+            for (Object key : (Collection<Object>) invocation.getArguments()[1]) {
+                client.removeObject((String) key);
+            }
+            return null;
+        }).when(service).removeObjectsOrTrack(anyLong(), anyCollection());
+        return service;
     }
 }
