@@ -17,9 +17,15 @@
   `web_additional_public_media_statuses`), không giới hạn cho chủ sở hữu và không
   yêu cầu thanh toán. Mọi media khác nằm trong `private/`.
 - Tải xuống không bao giờ cấp link cho object còn trong `public/` của media không
-  đọc được ẩn danh: plugin thử chuyển ngay, không được thì trả 404.
-- Việc chuyển hoặc xoá object thất bại được ghi vào `ezy_unique_data`
-  (`s3_storage_pending_media`) và được một luồng nền ở admin thử lại mỗi phút.
+  đọc được ẩn danh: plugin thử chuyển ngay trên một luồng riêng, chờ tối đa 2
+  giây; không xong thì ghi việc cần thử lại và trả 404.
+- Việc chuyển hoặc xoá object thất bại, và object cũ không xoá được sau khi
+  chuyển hoặc thay thế, được ghi vào `ezy_unique_data`
+  (`s3_storage_pending_media`, `s3_storage_stale_object`). Một luồng nền ở admin
+  thử lại mỗi phút, với thời gian chờ tăng gấp đôi tới tối đa 1 giờ cho dòng
+  lỗi liên tục; trang cài đặt hiện số việc đang chờ.
+- Kiểm tra đọc ẩn danh cũng thử `private/`; nếu đọc được thì báo
+  `PRIVATE_EXPOSED` thay vì `READABLE`.
 - Mỗi media trên S3 có một dòng `ezy_unique_data` với khoá
   `s3_storage_object_key`. Không có dòng này thì media được coi là local và đọc
   từ `upload/` như core.
@@ -127,7 +133,7 @@ sequenceDiagram
     else anonymously readable and key under <prefix>/public/
         P->>B: 302 public or CDN URL, Cache-Control public, no-cache
     else not readable and key not under <prefix>/private/
-        P->>P: sync visibility now (records pending on failure)
+        P->>P: sync on a bounded worker, wait at most 2 s (pending on failure)
         P->>B: 302 presigned GET if the key is now private, else 404
     else otherwise
         P->>B: 302 presigned GET, Cache-Control private, no-store
@@ -136,11 +142,27 @@ sequenceDiagram
 
 The requested name selects the main key or an extra key (`original_*`, kept
 `replaced_*`). The public URL is used only when the media is anonymously
-readable and the key is under `public/`. A presigned URL is never issued for a
-key under `public/` (or under another prefix) of a media that is not anonymously
-readable: with path-style addressing, dropping the query string of such a URL
-gives the anonymous public URL. `MediaDownloadEvent` is fired only when a
-redirect is actually sent.
+readable and the key is under the current `<prefix>/public/`. A presigned URL is
+never issued for a key outside the current `<prefix>/private/` of a media that
+is not anonymously readable: with path-style addressing, dropping the query
+string of such a URL gives the anonymous public URL. A readable media whose key
+is still under an old prefix (the prefix setting changed) gets a presigned link
+until a sync moves it; that object is meant to be public, so nothing is exposed.
+`MediaDownloadEvent` is fired only when a redirect is actually sent.
+
+The sync on the download path never blocks the request thread for long:
+
+- it runs on a dedicated pool of 2 daemon threads (`s3-storage-request-sync`)
+  with a queue of 64; when the queue is full the media is recorded as pending
+  and the request gets 404;
+- the request waits at most 2 seconds for the result; the worker waits at most 2
+  seconds for the per-media lock (`tryLock`). On timeout, busy lock or error the
+  media is recorded as pending and the request gets 404, never a link;
+- a media is synced from requests at most once per 30 seconds per process; other
+  requests in that window get 404 straight away;
+- a worker that outlives the request keeps going; its S3 calls are bounded by
+  the client timeouts (connect 10 s, read and write 5 min), and the retry
+  scheduler re-checks the media afterwards.
 
 ### Public/private switch
 
@@ -170,6 +192,10 @@ sequenceDiagram
     end
 ```
 
+- The lock is one `ReentrantLock` per media id, kept in a map only while a
+  thread holds or waits for it (reference counted, removed when unused). Event
+  handlers, add and replace use a blocking lock; the download path and the
+  migration use `tryLock` with a timeout (2 s and 10 s).
 - It compares state, not the event payload, so it is idempotent and repairs a
   previous failure on the next run.
 - After a move it reads the key and the media again and repeats until both
@@ -184,28 +210,52 @@ sequenceDiagram
 - On failure, the copies are removed, the old key is kept, an ERROR is logged,
   the media is recorded as pending, and the core request still succeeds.
 - If the old objects cannot be deleted after a successful move, an ERROR with
-  the keys is logged; those objects are not tracked further.
+  the keys is logged and each key is recorded as a stale object. Until the retry
+  deletes it, an old `public/` object stays readable at its old URL (which the
+  plugin no longer hands out). The same applies to the old objects of a replace
+  and to the copies removed when a move or migration is rolled back.
 - Flags changed without a `MediaUpdatedEvent` (a plugin writing the payment or
   owner-only meta directly) are only picked up by the next update, download or
   retry of that media.
 
 ### Pending work and retries
 
-`S3StorageMediaPendingService` records a media whose move or permanent delete
-failed as one `ezy_unique_data` row: data type `s3_storage_pending_media`, data
-id = media id, unique key `s3_storage_pending`, number value = time recorded.
-Admin and web both write it. `AdminS3StoragePendingRetryService` runs on one
-daemon thread (`s3-storage-retry`) in the admin process, every 60 seconds, and
-takes up to 100 rows per run. It skips the run while the settings have no
-connection information. For each media, under the per-media lock:
+`S3StorageMediaPendingService` records two kinds of work in `ezy_unique_data`
+(admin and web both write them):
 
-- media still exists: `syncVisibility`;
-- media is gone (permanent delete failed): remove every stored key, then the
-  `s3_storage_object_key` row.
+- a media whose move or permanent delete failed: data type
+  `s3_storage_pending_media`, data id = media id, unique key
+  `s3_storage_pending`;
+- an object that could not be deleted (old key after a move or replace, rolled
+  back copy): data type `s3_storage_stale_object`, data id = media id (0 for an
+  upload whose media row was never created), unique key `o` + SHA-1 of the key,
+  text value = the object key.
 
-The pending row is deleted only when that succeeded, and only if it was not
-recorded again after the retry started. Failures are logged at ERROR and retried
-on the next run.
+Both store the number of failed attempts (decimal value) and the time of the
+next attempt (number value, ms). Recording a media that is already pending keeps
+its row and backoff.
+
+`AdminS3StoragePendingRetryService` runs on one daemon thread
+(`s3-storage-retry`) in the admin process, every 60 seconds, and skips the run
+while the settings have no connection information. Per kind it reads rows in
+pages from a cursor, scans at most 1000 rows, and works on at most 100 rows that
+are due. The cursor stays where the run stopped and wraps to the start after the
+last page, so rows that keep failing cannot starve the others.
+
+- Media, under the per-media lock: media still exists, `syncVisibility`; media
+  gone (permanent delete failed), remove every stored key, then the
+  `s3_storage_object_key` row. On success the row is deleted and the work is
+  run once more; if that second run fails, the media is recorded again. This
+  closes the window in which a new failure from another thread or JVM could be
+  lost with the deleted row.
+- Stale object: delete the object, then the row.
+
+A failure increments the attempt count and sets the next attempt to
+60 s × 2^(attempts-1), at most 1 hour. Nothing is ever dropped. One ERROR is
+logged per failed attempt, so at most one per backoff step.
+`GET /s3-storage/api/v1/settings/pending` returns the number of pending media,
+stale objects and rows that failed at least once (counted up to 10 000); the
+settings page shows them.
 
 ### Delete
 
@@ -231,11 +281,12 @@ synchronously. It pages all media by ascending id and calls
 - a missing local file is counted as missing;
 - otherwise the main file plus local `original_*` and kept `replaced_*` files are
   uploaded into one new version folder (under `public/` only when the media is
-  anonymously readable), the key is saved, then visibility is synced. If a key
-  appeared or the media was deleted meanwhile, its own objects are removed. The
-  re-check and the save are not under the per-media lock, so a web replace that
-  commits in that window can be overwritten by the migrated copy; the window is
-  a few milliseconds and only exists while a migration runs.
+  anonymously readable). Then, under the per-media lock (`tryLock`, 10 s), it
+  checks that the media still exists and has no key, saves the key and syncs
+  visibility. If a key appeared, the media was deleted, or the lock was busy,
+  its own objects are removed (or recorded as stale) and the media is counted
+  as skipped or failed. The lock is per process, so a web replace racing the
+  save is still possible; see Known limitations.
 
 Local files are only read. Progress is saved to a setting at most once per
 second and at the end. A saved running state without a live run (admin
@@ -251,7 +302,8 @@ restarted) is reported as stopped and interrupted and can be started again.
 | Setting | `s3_storage_migration_progress` | Migration progress JSON |
 | Core setting | `ezyplatform_media_up_down_loader_name` | Set to `s3-storage` while enabled |
 | `ezy_unique_data` | data type = core media table, unique key `s3_storage_object_key` | Text value: current object key. Metadata JSON: `extraKeys` (name to key), `width`, `height`. Kept after a permanent delete while its objects could not be removed. |
-| `ezy_unique_data` | data type `s3_storage_pending_media`, data id = media id, unique key `s3_storage_pending` | Media whose move or delete must be retried; number value = time recorded (ms) |
+| `ezy_unique_data` | data type `s3_storage_pending_media`, data id = media id, unique key `s3_storage_pending` | Media whose move or delete must be retried; number value = next attempt (ms), decimal value = failed attempts |
+| `ezy_unique_data` | data type `s3_storage_stale_object`, data id = media id, unique key `o` + SHA-1 of the object key | Object to delete; text value = object key, number value = next attempt (ms), decimal value = failed attempts |
 
 Object key layout: `<prefix>/<public|private>/<media folder>/<version>/<name>`,
 version `yyyyMMddHHmmssSSS-<8 random hex>` in UTC. Builders and parsers are in
@@ -272,8 +324,46 @@ Values live in `S3StorageConstants` and `S3StorageCacheControls`.
 Server-side caches: settings and the S3 client are reused per process and
 reloaded when the settings' last-update time changes (checked at most every 5
 seconds). A replaced client is closed 10 minutes later, at the next settings
-check, so requests still using it can finish. The core caches the selected up-downloader name for about 15
-seconds, which is why enabling or disabling takes effect with a short delay.
+check, so requests still using it can finish; a client created on settings that
+were replaced while it was being built is retired the same way. The core caches
+the selected up-downloader name for about 15 seconds, which is why enabling or
+disabling takes effect with a short delay.
+
+## Public-read check
+
+`GET /s3-storage/api/v1/settings/public-read` writes a probe object under
+`<prefix>/private/` and one under `<prefix>/public/` and reads each anonymously
+through the public URL. If the private probe is readable (for example a policy
+or ACL that makes the whole bucket public) the status is `PRIVATE_EXPOSED`, never
+`READABLE`, a WARN is logged and the settings page shows a red warning. Otherwise
+the status is `READABLE` or `NOT_READABLE` from the public probe, or `UNKNOWN`
+when a probe fails. Enabling the plugin is not blocked by this state.
+
+## Lifecycle
+
+The retry scheduler, the migration executor and the download sync pool are
+stopped when the bean context is destroyed (`EzyDestroyable.destroy`). The
+migration is asked to stop and finishes the current media; the retry and sync
+threads are interrupted. All threads are daemons, so a JVM exit never waits for
+them.
+
+## Known limitations
+
+- Locks are per process. Two processes (admin and web) moving the same media at
+  the same moment can each save their own copies; the copies of the loser stay
+  in the bucket untracked. If the move was to `public/`, that copy stays public.
+  A cross-process replace racing a migration or a sync can do the same. The
+  window is the time between the pre-save check and the save (milliseconds).
+- Readability changes the plugin cannot observe: changing
+  `web_additional_public_media_statuses` does not resync existing media; the
+  admin cannot see statuses that web plugins add at runtime through
+  `WebMediaStatusManager.addPublicStatuses` (the admin then treats such media as
+  restricted, the fail-closed direction, and admin and web can move it back and
+  forth); gating done by another plugin only through `CheckMediaAccessEvent` or
+  `ValidateMediaOwnerEvent`, without the payment or owner-only metas, is not
+  seen.
+- Each download of a media on S3 reads the object key, the owner-only flag and
+  the payment flag: three extra queries per view on top of the core's own.
 
 ## Bundling
 
@@ -304,8 +394,10 @@ seconds, which is why enabling or disabling takes effect with a short delay.
 The end-to-end script also checks the access rules (removed, restored and
 owner-only media, and a flag changed in the database without an event) and the
 retry: it stops the MinIO container, makes a media private, checks that the
-media is not served, starts MinIO and waits for the scheduler to move the
-object.
+media is not served and that the settings API reports it as pending, starts
+MinIO and waits for the scheduler to move the object and clear the count. It
+also sets a whole-bucket public policy on the test bucket for a few seconds,
+expects `PRIVATE_EXPOSED`, and restores the saved policy (also at exit).
 
 Known gaps: the web module only has a unit test for its access predicate wiring
 (its other classes are thin and are covered by the end-to-end script); the admin

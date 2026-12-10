@@ -83,6 +83,13 @@ trạng thái **Đọc ẩn danh**:
 - **Đọc được**: plugin ghi một object thử vào `public/`, tải nó về mà không cần
   thông tin đăng nhập qua URL công khai (là URL CDN nếu có đặt), và nhận lại đúng
   nội dung. Sau đó object thử bị xoá.
+- **Media riêng tư bị lộ** (màu đỏ): plugin ghi thêm một object thử vào
+  `private/` và tải được nó mà không cần thông tin đăng nhập. Có thứ khác ngoài
+  plugin (câu lệnh policy hoặc ACL cho cả bucket, hoặc origin CDN ký mọi yêu cầu)
+  đang mở công khai `private/`, nên ai biết key đều đọc được media riêng tư, media
+  bị hạn chế và media trả phí. Trang hiện cảnh báo. Hãy gỡ quy tắc đó trong trang
+  của nhà cung cấp rồi bấm **Kiểm tra lại**. Trạng thái này thay cho **Đọc được**,
+  kể cả khi `public/` đọc được. Việc bật plugin không bị chặn.
 - **Không đọc được**: tải ẩn danh thất bại hoặc trả về nội dung khác.
 - **Không rõ**: không chạy được phép kiểm tra, ví dụ vì cài đặt chưa đủ hoặc
   không kết nối được endpoint.
@@ -163,7 +170,8 @@ URL media giữ nguyên: `/api/v1/media/<tên>` ở admin và web.
 | Đọc được ẩn danh, nằm trong `public/` | `302` tới URL công khai hoặc CDN của object |
 | Mọi media khác, người xem có quyền | `302` tới link ký, còn hiệu lực theo thời hạn đã cài |
 | Người xem không có quyền | `404` (nền tảng kiểm tra quyền trước khi gọi plugin) |
-| Không đọc được ẩn danh nhưng object vẫn nằm trong `public/` và lúc này chưa chuyển được | `404` cho tới khi chuyển xong; plugin không bao giờ cấp link ký cho object trong `public/`, vì link đó cũng để lộ URL công khai |
+| Không đọc được ẩn danh nhưng object chưa nằm trong `private/` của tiền tố hiện tại | Plugin thử chuyển và chờ tối đa 2 giây. Chuyển xong thì `302` tới link ký. Nếu không thì `404` cho tới khi chuyển xong; plugin không bao giờ cấp link ký cho object như vậy, vì link đó cũng để lộ URL công khai |
+| Đọc được ẩn danh nhưng object còn nằm dưới tiền tố cũ (đã đổi tiền tố) | `302` tới link ký cho tới khi object được chuyển vào tiền tố hiện tại |
 | Chưa có trên S3 | Phục vụ từ `upload/` như trước, xem [Đọc dự phòng từ local](#đọc-dự-phòng-từ-local) |
 
 Mở URL của object riêng tư mà không có chữ ký sẽ bị dịch vụ lưu trữ từ chối.
@@ -197,16 +205,33 @@ khi khả năng đọc ẩn danh của media thay đổi, rồi xoá object cũ:
 - xoá lần đầu (đã loại bỏ) và khôi phục;
 - thay thế tệp và chuyển tệp local lên S3.
 
-Media không còn đọc được ẩn danh thì không còn đọc được ở URL công khai cũ.
+Khi media không còn đọc được ẩn danh và việc chuyển thành công, URL công khai cũ
+ngừng hoạt động ngay khi object cũ bị xoá. Nếu dịch vụ lưu trữ từ chối xoá,
+plugin ghi lại object cũ đó và máy chủ admin xoá sau (xem bên dưới); trong lúc
+đó URL công khai cũ vẫn mở được, nhưng plugin không bao giờ đưa nó ra nữa.
 
 Nếu việc chuyển thất bại (ví dụ dịch vụ lưu trữ đang ngừng), nền tảng vẫn lưu
 thay đổi và object giữ nguyên chỗ cũ. Plugin ghi media đó vào danh sách chờ, và
-máy chủ admin thử lại các media đang chờ mỗi phút cho tới khi chuyển xong. Trong
-lúc đó:
+máy chủ admin thử lại (xem bên dưới). Trong lúc đó:
 
 - object vẫn đọc được ở URL công khai cũ;
 - người xem có quyền nhận `404` thay vì link, vì object còn nằm trong `public/`.
-  Plugin thử chuyển lại ở mỗi yêu cầu như vậy.
+  Mỗi media chỉ được thử chuyển lại từ yêu cầu tối đa một lần mỗi 30 giây, và
+  yêu cầu không bao giờ chờ quá 2 giây.
+
+### Thử lại nền
+
+Máy chủ admin thử lại các việc đang chờ mỗi phút: media chưa chuyển hoặc chưa
+xoá được object, và object cũ chưa xoá được sau khi chuyển, thay thế hoặc tải lên
+lỗi. Việc lỗi liên tục sẽ chờ lâu dần giữa các lần thử (1, 2, 4, ... phút, tối đa
+1 giờ), và log admin có một dòng ERROR cho mỗi lần thử lỗi. Không việc nào bị bỏ;
+nó được thử lại tới khi thành công. Mỗi lượt xử lý tối đa 100 media và 100 object
+cũ, và tiếp tục từ chỗ lượt trước dừng, nên vài việc hỏng không chặn các việc
+khác.
+
+Thẻ **Thử lại nền** trên trang cài đặt hiện số media và object cũ đang chờ, và số
+việc đã lỗi ít nhất một lần. Bấm **Tải lại** để cập nhật. Máy chủ admin phải đang
+chạy thì việc thử lại mới diễn ra.
 
 Cờ do plugin khác đổi mà không qua cập nhật media (ví dụ plugin thanh toán đánh
 dấu media phải trả phí trực tiếp) không kích hoạt việc chuyển. Object sẽ được
@@ -218,7 +243,8 @@ kế tiếp. Trước đó object vẫn đọc được ở URL công khai.
 Thay tệp giữ nguyên tên media nhưng lưu tệp mới ở key mới, nên trình duyệt và
 CDN không bao giờ hiện tệp cũ đã cache. Object cũ bị xoá, trừ khi setting giữ
 media đã thay thế của nền tảng đang bật; khi đó object cũ được giữ và vẫn mở
-được bằng tên `replaced_...`.
+được bằng tên `replaced_...`. Nếu dịch vụ lưu trữ từ chối xoá, object cũ được
+thử xoá lại ở nền.
 
 ### Xoá
 
@@ -325,7 +351,9 @@ liệu của nhà cung cấp.
 | Tải lên từ web bị từ chối với `fileUpload: disabled` | Đặt `resources.upload.enable=true` trong `web/settings/config.properties` rồi khởi động lại web. |
 | Media trả 404 ngay sau khi bật hoặc tắt | Chờ khoảng 15 giây để nền tảng nhận thay đổi. Khi đang tắt, media chỉ có trên S3 trả 404. |
 | Quá trình chuyển báo "Thiếu tệp local" | Media có trong cơ sở dữ liệu nhưng tệp không có trong `upload/`. Không có gì để chép; media này vốn cũng không mở được. |
-| Media không còn công khai trả 404 cho cả chủ sở hữu | Object của nó chưa chuyển ra khỏi `public/` được, thường do không kết nối được tới dịch vụ lưu trữ. Log admin có dòng ERROR "can not move s3 objects of media". Việc chuyển được thử lại mỗi phút và ở mỗi yêu cầu; hãy sửa kết nối rồi chờ một phút. |
+| Media không còn công khai trả 404 cho cả chủ sở hữu | Object của nó chưa chuyển ra khỏi `public/` được, thường do không kết nối được hoặc dịch vụ lưu trữ chậm. Log admin có dòng ERROR "can not move s3 objects of media" hoặc WARN báo việc chuyển không xong kịp. Việc chuyển được thử lại ở nền (xem **Thử lại nền** trên trang cài đặt) và từ yêu cầu tối đa mỗi 30 giây; hãy sửa kết nối rồi chờ. |
+| Đọc ẩn danh là "Media riêng tư bị lộ" | `private/` đọc được không cần đăng nhập, thường do policy hoặc ACL công khai cả bucket, hoặc bật "public bucket" ở nhà cung cấp. Hãy gỡ nó, chỉ giữ câu lệnh `S3StoragePublicRead`, rồi kiểm tra lại. |
+| **Thử lại nền** mãi lớn hơn 0 | Dịch vụ lưu trữ từ chối chuyển hoặc xoá. Tìm các dòng ERROR của luồng `s3-storage-retry` trong log admin. Xoá một object cũ đã không còn thì được tính là xong. Media có object bị mất khỏi bucket sẽ tiếp tục lỗi (với thời gian chờ tăng dần) cho tới khi object được khôi phục hoặc media bị xoá. |
 
 Chỉ dành cho môi trường phát triển: trên macOS, hãy chạy EzyPlatform local với
 `JAVA_TOOL_OPTIONS=-Djava.awt.headless=true`, nếu không bước giảm dung lượng ảnh
@@ -349,3 +377,17 @@ Không hỗ trợ:
   lúc tải lên vẫn hoạt động.
 - Giới hạn dung lượng tải lên do plugin gọi truyền vào: tải lên luôn dùng setting
   giới hạn tải lên của nền tảng.
+
+Điểm còn hở:
+
+- Đổi `web_additional_public_media_statuses` không chuyển các media hiện có.
+  Media ở trạng thái vừa bị bỏ khỏi danh sách vẫn để object trong `public/` cho
+  tới khi được cập nhật, được người xem có quyền tải xuống, hoặc bị thay thế.
+- Máy chủ admin không thấy các trạng thái mà plugin web thêm lúc chạy, và quy tắc
+  truy cập mà plugin khác áp dụng mà không dùng cờ chỉ chủ sở hữu hoặc cờ thanh
+  toán thì plugin không thấy. Các media đó có thể nằm sai thư mục.
+- Máy chủ admin và web chỉ khoá media trong tiến trình của mình. Nếu cả hai cùng
+  chuyển một media đúng cùng lúc, một bộ bản sao có thể nằm lại trong bucket mà
+  không được theo dõi.
+- Mỗi lượt xem media trên S3 tốn ba lần đọc nhỏ từ cơ sở dữ liệu (key object, cờ
+  chỉ chủ sở hữu, cờ thanh toán).

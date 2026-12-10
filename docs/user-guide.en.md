@@ -83,6 +83,14 @@ status:
 - **Readable**: the plugin wrote a probe object under `public/`, downloaded it
   without credentials through the public URL (the CDN URL when one is set), and
   got the same bytes back. The probe is then deleted.
+- **Private media exposed** (red): the plugin also wrote a probe under
+  `private/` and could download it without credentials. Something other than the
+  plugin (a policy statement or ACL for the whole bucket, or a CDN origin that
+  signs every request) makes `private/` public, so private, restricted and paid
+  media can be read by anyone who knows a key. The page shows a warning. Remove
+  that rule in the provider console, then click **Check again**. This state is
+  shown instead of **Readable**, even when `public/` is readable. Enabling the
+  plugin is not blocked.
 - **Not readable**: the anonymous download failed or returned other content.
 - **Unknown**: the check could not run, for example because the settings are
   incomplete or the endpoint is unreachable.
@@ -164,7 +172,8 @@ Media URLs stay the same: `/api/v1/media/<name>` on admin and web.
 | Anonymously readable, stored under `public/` | `302` to the public or CDN URL of the object |
 | Any other media, viewer has permission | `302` to a signed link valid for the configured expiry |
 | Viewer has no permission | `404` (the platform checks permission before the plugin runs) |
-| Not anonymously readable, but its object is still under `public/` and cannot be moved now | `404` until the move succeeds; a signed link is never issued for an object under `public/`, because it would also reveal the public URL |
+| Not anonymously readable, but its object is not under `private/` of the current prefix yet | The plugin tries to move it and waits at most 2 seconds. If the move finished, `302` to a signed link. Otherwise `404` until the move succeeds; a signed link is never issued for such an object, because it would also reveal the public URL |
+| Anonymously readable, but its object is still under an old prefix (the prefix setting changed) | `302` to a signed link until the object is moved into the current prefix |
 | Not on S3 yet | Served from `upload/` like before, see [Local fallback](#local-fallback) |
 
 Opening a private object's URL without the signature is refused by the storage
@@ -198,17 +207,35 @@ whenever its readability changes, and then deletes the old objects:
 - deleting it the first time (removed) and restoring it;
 - replacing its file and migrating it.
 
-A media that stops being anonymously readable is no longer readable at its old
-public URL.
+When a media stops being anonymously readable and the move succeeds, its old
+public URL stops working as soon as the old object is deleted. If the storage
+refuses that delete, the plugin records the old object and the admin server
+deletes it later (see below); until then the old public URL still works, but the
+plugin never hands it out again.
 
 If a move fails (for example the storage is down), the platform still saves the
 change and the objects stay where they were. The plugin records the media as
-pending, and the admin server retries pending media every minute until the move
-succeeds. Until then:
+pending, and the admin server retries it (see below). Until then:
 
 - the object is still readable at its old public URL;
 - viewers with permission get `404` instead of a link, because the object is
-  still under `public/`. The plugin tries the move again on each such request.
+  still under `public/`. A request tries the move again at most once every 30
+  seconds per media and never waits more than 2 seconds for it.
+
+### Background retries
+
+The admin server retries pending work every minute: media whose objects could
+not be moved or deleted, and old objects that could not be deleted after a move,
+a replace or a failed upload. Work that keeps failing waits longer between
+attempts (1, 2, 4, ... minutes, at most 1 hour), and the admin log has one ERROR
+per failed attempt. Nothing is dropped; it is retried until it succeeds. Each
+run works on up to 100 media and 100 old objects and continues where the
+previous run stopped, so a few broken items never block the rest.
+
+The **Background retries** card on the settings page shows how many media and
+old objects are waiting and how many have failed at least once. Click
+**Refresh** to update it. The admin server must be running for retries to
+happen.
 
 Flags that another plugin changes without a media update (for example a payment
 plugin that marks a media as paid directly) do not trigger a move. The object
@@ -220,7 +247,8 @@ the media. Until then it stays readable at its public URL.
 Replacing a file keeps the media name but stores the new file under a new key,
 so browsers and CDNs never show the old cached file. The old object is deleted,
 unless the platform setting to keep replaced media is on; then it is kept and
-still reachable by its `replaced_...` name.
+still reachable by its `replaced_...` name. If the storage refuses the delete,
+the old object is retried in the background.
 
 ### Delete
 
@@ -332,7 +360,9 @@ provider's documentation.
 | Web upload rejected with `fileUpload: disabled` | Set `resources.upload.enable=true` in `web/settings/config.properties` and restart web. |
 | Media return 404 right after enabling or disabling | Wait about 15 seconds for the platform to pick up the change. While disabled, media stored only on S3 return 404. |
 | Migration shows "Missing local file" | The media row exists but its file is not in `upload/`. Nothing to copy; the media cannot be served either way. |
-| A media that is no longer public returns 404 to its owner | Its objects could not be moved out of `public/` yet, usually because the storage is unreachable. The admin log has an ERROR "can not move s3 objects of media". The move is retried every minute and on each request; fix the connection and wait a minute. |
+| A media that is no longer public returns 404 to its owner | Its objects could not be moved out of `public/` yet, usually because the storage is unreachable or slow. The admin log has an ERROR "can not move s3 objects of media" or a WARN that the move did not finish in time. The move is retried in the background (see **Background retries** on the settings page) and on requests at most every 30 seconds; fix the connection and wait. |
+| Anonymous read is "Private media exposed" | `private/` is readable without credentials, usually because of a bucket-wide public policy or ACL, or "public bucket" switched on at the provider. Remove it, keep only the `S3StoragePublicRead` statement, and check again. |
+| **Background retries** stays above zero | The storage refuses moves or deletes. Look for ERROR lines from the `s3-storage-retry` thread in the admin log. Deleting an old object that is already gone counts as done. A media whose object is missing from the bucket keeps failing (with the growing delay) until the object is restored or the media is deleted. |
 
 Development only: on macOS, start a local EzyPlatform with
 `JAVA_TOOL_OPTIONS=-Djava.awt.headless=true`, otherwise the platform's image
@@ -357,3 +387,19 @@ Not supported:
   reduction during upload works.
 - A maximum upload size passed by a calling plugin: uploads always use the
   platform's upload size setting.
+
+Known gaps:
+
+- Changing `web_additional_public_media_statuses` does not move existing media.
+  A media in a status that was removed from the list keeps its objects under
+  `public/` until it is updated, downloaded by a viewer with permission, or
+  replaced.
+- Statuses that web plugins add at runtime are not seen by the admin server,
+  and access rules that another plugin enforces without the owner-only or
+  payment flags are not seen at all. Such media can be stored under the wrong
+  folder.
+- The admin and web servers lock a media only inside their own process. If both
+  move the same media at the same instant, one set of copies can stay in the
+  bucket without being tracked.
+- Each view of a media on S3 costs three small database reads (object key,
+  owner-only flag, payment flag).
