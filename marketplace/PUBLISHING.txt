@@ -1,0 +1,56 @@
+S3 Storage - marketplace publishing notes
+=========================================
+
+Status: package prepared, NOT published. Publish only after the owner approves.
+
+Project
+- Display name: S3 Storage  (URL name / zip prefix: s3-storage)
+- Package name: com.tuntran.ezyplatform.s3storage
+- Price: free (price 0, originalPrice 0)
+- Category: pick "Utilities" (name: utilities) from `ezymarket.py categories`,
+  then put its numeric id into project.json "categoryId" (currently null;
+  categories cannot be listed without login). The free plugin "file-manager"
+  (a storage plugin) is in the same category.
+- Tags: s3, storage, media, object storage, cdn
+
+Short description (9..40 chars)
+- en (used in project.json): "Store media on S3-compatible storage" (36 chars)
+- vi: "Lưu media lên dịch vụ tương thích S3" (36 chars)
+
+Description
+- English (default, used by project.json): marketplace/description.en.html
+- Vietnamese (alongside, same content): marketplace/description.vi.html
+
+Images
+- Icon 512x512 PNG:    marketplace/icon.png    (source marketplace/icon.svg)
+- Banner 1640x720 PNG: marketplace/banner.png  (source marketplace/banner.svg)
+  Re-render: rsvg-convert -w 512 -h 512 icon.svg -o icon.png
+             rsvg-convert -w 1640 -h 720 banner.svg -o banner.png
+
+Bundle
+- File:    marketplace/s3-storage-1.0.0.zip  (copy of target/project/s3-storage-1.0.0.zip)
+- Version: 1.0.0
+- Size:    19462274 bytes (about 18.6 MiB, limit about 30 MB)
+- SHA-256: 343f2fc42dc9fc6c33861d769c934c533b347dc74c4660bfd55319d6569a1321
+- Built with: mvn -pl . clean install; mvn -pl s3-storage-sdk clean install;
+  mvn -pl s3-storage-admin-plugin clean install -Pexport,!test;
+  mvn -pl s3-storage-web-plugin clean install -Pexport,!test; ezy.sh package
+  Do not run other Maven builds in the same tree while packaging: a build with
+  the default "test" profile writes platform settings into target/classes.
+
+Release notes
+- marketplace/notes-1.0.0.txt (English + Vietnamese, under 3000 chars)
+
+Commands (market skill, scripts/ezymarket.py), run only after owner approval
+  1. python3 <skill-dir>/scripts/ezymarket.py login        (owner approves in browser)
+  2. python3 <skill-dir>/scripts/ezymarket.py categories   (find "utilities" id, set categoryId)
+  3. python3 <skill-dir>/scripts/ezymarket.py upload-media marketplace/icon.png --kind icon
+     python3 <skill-dir>/scripts/ezymarket.py upload-media marketplace/banner.png --kind banner
+     (put the returned ids into iconImageId / bannerImageId in project.json)
+  4. Show project.json to the owner, then:
+     python3 <skill-dir>/scripts/ezymarket.py create --json marketplace/project.json
+  5. python3 <skill-dir>/scripts/ezymarket.py upload-version --name s3-storage --version 1.0.0 \
+       --zip marketplace/s3-storage-1.0.0.zip --notes-file marketplace/notes-1.0.0.txt
+  6. python3 <skill-dir>/scripts/ezymarket.py status --name s3-storage   (wait for RELEASABLE)
+  7. After owner confirms: python3 <skill-dir>/scripts/ezymarket.py release --name s3-storage
+  8. Verify: curl -s https://ezyplatform.com/api/v1/released-projects/s3-storage

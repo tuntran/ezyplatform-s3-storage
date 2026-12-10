@@ -1,0 +1,27 @@
+<p><strong>S3 Storage</strong> stores EzyPlatform media on Amazon S3 or any S3-compatible object storage instead of the local <code>upload/</code> folder. It plugs into the platform media library, so admins and website users keep uploading and viewing media exactly as before.</p>
+<h3>Features</h3>
+<ul>
+<li>Uploads from the admin media library and from the website go straight to the bucket; the platform's size limits, storage limits and automatic image reduction still apply.</li>
+<li>Public media are served through a 302 redirect to the public URL or your CDN, with long-lived <code>Cache-Control</code> on the objects.</li>
+<li>Private media are served through short-lived signed links, only to viewers the platform allows; others get 404.</li>
+<li>Switching a media between public and private moves its objects to the matching folder; replacing a file stores it under a new key, so old cached copies never show.</li>
+<li>Deleting a media permanently also deletes its objects.</li>
+<li>Local fallback: media uploaded before enabling the plugin are still served from <code>upload/</code>. A background migration copies them to S3 with progress, stop and resume, and never deletes local files.</li>
+<li>Settings page: endpoint, region, bucket, access key, secret key (stored encrypted), path-style access, prefix, signed link expiry and public/CDN base URL.</li>
+<li>Connection test, anonymous-read detection for the <code>public/</code> folder, a confirmed action to make it readable, and an on/off switch.</li>
+<li>Admin UI in English and Vietnamese.</li>
+</ul>
+<h3>Requirements</h3>
+<ul>
+<li>EzyPlatform 0.0.2 or later, Java 8. Install both modules (admin plugin and web plugin), then restart admin and web.</li>
+<li>An existing bucket and an access key allowed to read, write, copy and delete objects (and optionally to edit the bucket policy).</li>
+<li>The <code>settings_management</code> admin permission to open the settings page.</li>
+</ul>
+<h3>Compatibility</h3>
+<p>Tested with MinIO. Other S3-compatible services such as AWS S3, Cloudflare R2 and Wasabi are expected to work but have not been tested.</p>
+<h3>Limitations</h3>
+<ul>
+<li>No direct browser-to-S3 uploads (presigned PUT); files go through the EzyPlatform server.</li>
+<li>No management of bucket lifecycle rules or CORS.</li>
+<li>No storage quotas on S3 and no CDN purge.</li>
+</ul>
