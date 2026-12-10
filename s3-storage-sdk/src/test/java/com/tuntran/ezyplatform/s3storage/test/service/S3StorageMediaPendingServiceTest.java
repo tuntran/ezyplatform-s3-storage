@@ -41,6 +41,7 @@ public class S3StorageMediaPendingServiceTest {
     private static final String OBJECT_TYPE = "s3_storage_stale_object";
     private static final String UNIQUE_KEY = "s3_storage_pending";
     private static final long NOW = 1_000_000L;
+    private static final String LOCATION = "http://127.0.0.1:9100/ezy-media";
 
     private UniqueDataService uniqueDataService;
     private UniqueDataRepository uniqueDataRepository;
@@ -98,7 +99,7 @@ public class S3StorageMediaPendingServiceTest {
 
     @Test
     public void markStaleObjectsSavesOneRowPerKeyTest() {
-        assertTrue(instance.markStaleObjects(7L, Arrays.asList("p/public/a", "p/public/b")));
+        assertTrue(instance.markStaleObjects(7L, Arrays.asList("p/public/a", "p/public/b"), LOCATION));
 
         ArgumentCaptor<UniqueDataModel> captor = ArgumentCaptor.forClass(UniqueDataModel.class);
         verify(uniqueDataService, times(2)).saveDataMeta(captor.capture());
@@ -109,8 +110,9 @@ public class S3StorageMediaPendingServiceTest {
         assertEquals(first.getTextValue(), "p/public/a");
         assertEquals(
             first.getUniqueKey(),
-            S3StorageMediaPendingService.staleObjectUniqueKey("p/public/a")
+            S3StorageMediaPendingService.staleObjectUniqueKey(LOCATION, "p/public/a")
         );
+        assertEquals(first.getMetadata(), LOCATION);
         assertEquals(first.getNumberValue(), BigInteger.valueOf(NOW));
         assertEquals(second.getTextValue(), "p/public/b");
         assertNotEquals(first.getUniqueKey(), second.getUniqueKey());
@@ -122,13 +124,25 @@ public class S3StorageMediaPendingServiceTest {
             .when(uniqueDataService)
             .saveDataMeta(argThat(new ModelWithText("p/public/a")));
 
-        assertFalse(instance.markStaleObjects(7L, Arrays.asList("p/public/a", "p/public/b")));
+        assertFalse(instance.markStaleObjects(7L, Arrays.asList("p/public/a", "p/public/b"), LOCATION));
         verify(uniqueDataService).saveDataMeta(argThat(new ModelWithText("p/public/b")));
     }
 
     @Test
+    public void staleObjectUniqueKeyDiffersByLocationTest() {
+        assertNotEquals(
+            S3StorageMediaPendingService.staleObjectUniqueKey("http://a/one", "k"),
+            S3StorageMediaPendingService.staleObjectUniqueKey("http://a/two", "k")
+        );
+        assertEquals(
+            S3StorageMediaPendingService.staleObjectUniqueKey(null, "k"),
+            S3StorageMediaPendingService.staleObjectUniqueKey("", "k")
+        );
+    }
+
+    @Test
     public void staleObjectUniqueKeyFitsColumnTest() {
-        String key = S3StorageMediaPendingService.staleObjectUniqueKey("a/b/c");
+        String key = S3StorageMediaPendingService.staleObjectUniqueKey(LOCATION, "a/b/c");
         assertTrue(key.startsWith("o"));
         assertEquals(key.length(), 41);
     }
@@ -184,6 +198,7 @@ public class S3StorageMediaPendingServiceTest {
             S3StoragePendingItem.Kind.STALE_OBJECT,
             7L,
             "p/public/a",
+            LOCATION,
             0,
             0L
         );
@@ -192,9 +207,10 @@ public class S3StorageMediaPendingServiceTest {
         UniqueDataModel model = captureSaved();
         assertEquals(model.getDataType(), OBJECT_TYPE);
         assertEquals(model.getTextValue(), "p/public/a");
+        assertEquals(model.getMetadata(), LOCATION);
         assertEquals(
             model.getUniqueKey(),
-            S3StorageMediaPendingService.staleObjectUniqueKey("p/public/a")
+            S3StorageMediaPendingService.staleObjectUniqueKey(LOCATION, "p/public/a")
         );
     }
 
@@ -206,6 +222,21 @@ public class S3StorageMediaPendingServiceTest {
         assertEquals(S3StorageMediaPendingService.retryDelayMillis(6), 1_920_000L);
         assertEquals(S3StorageMediaPendingService.retryDelayMillis(7), 3_600_000L);
         assertEquals(S3StorageMediaPendingService.retryDelayMillis(1000), 3_600_000L);
+    }
+
+    @Test
+    public void getItemsReadsLocationOfStaleObjectTest() {
+        stubPage(OBJECT_TYPE, 0, newEntity(5L, OBJECT_TYPE, 1L, NOW, 0, "k"));
+
+        List<S3StoragePendingItem> items = instance.getItems(
+            S3StoragePendingItem.Kind.STALE_OBJECT,
+            0,
+            10
+        );
+
+        assertEquals(items.size(), 1);
+        assertEquals(items.get(0).getObjectKey(), "k");
+        assertEquals(items.get(0).getLocation(), LOCATION);
     }
 
     @Test
@@ -222,11 +253,13 @@ public class S3StorageMediaPendingServiceTest {
         assertEquals(count.getMedia(), 501);
         assertEquals(count.getStaleObjects(), 1);
         assertEquals(count.getFailing(), 251);
-        assertFalse(count.isCapped());
+        assertFalse(count.isMediaCapped());
+        assertFalse(count.isStaleObjectsCapped());
 
         S3StoragePendingCount capped = instance.count(500);
         assertEquals(capped.getMedia(), 500);
-        assertTrue(capped.isCapped());
+        assertTrue(capped.isMediaCapped());
+        assertFalse(capped.isStaleObjectsCapped());
         assertEquals(instance.now(), NOW);
     }
 
@@ -252,7 +285,7 @@ public class S3StorageMediaPendingServiceTest {
     }
 
     private static S3StoragePendingItem newItem(S3StoragePendingItem.Kind kind, int attempts) {
-        return new S3StoragePendingItem(11L, kind, 7L, null, attempts, NOW);
+        return new S3StoragePendingItem(11L, kind, 7L, null, null, attempts, NOW);
     }
 
     private static UniqueData newEntity(
@@ -271,6 +304,7 @@ public class S3StorageMediaPendingServiceTest {
         entity.setTextValue(text);
         entity.setNumberValue(BigInteger.valueOf(nextAttemptAt));
         entity.setDecimalValue(BigDecimal.valueOf(attempts));
+        entity.setMetadata(text == null ? null : LOCATION);
         return entity;
     }
 

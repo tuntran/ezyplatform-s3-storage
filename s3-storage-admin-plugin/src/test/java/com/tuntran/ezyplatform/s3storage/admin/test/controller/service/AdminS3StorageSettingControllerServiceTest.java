@@ -176,14 +176,15 @@ public class AdminS3StorageSettingControllerServiceTest {
     @Test
     public void getPendingTest() {
         when(pendingService.count(AdminS3StorageSettingControllerService.MAX_PENDING_COUNT))
-            .thenReturn(new S3StoragePendingCount(3, 2, 1, false));
+            .thenReturn(new S3StoragePendingCount(3, 2, 1, false, true));
 
         AdminS3StoragePendingResponse response = service.getPending();
 
         assertEquals(response.getPendingMedia(), 3);
         assertEquals(response.getPendingObjects(), 2);
         assertEquals(response.getFailing(), 1);
-        assertFalse(response.isCapped());
+        assertFalse(response.isMediaCapped());
+        assertTrue(response.isObjectsCapped());
     }
 
     @Test

@@ -55,7 +55,9 @@ trang.
 Hãy chọn xong bucket, endpoint và tiền tố trước khi tải media lên. Mỗi media ghi
 nhớ toàn bộ key của object, nhưng plugin luôn đọc từ bucket trong cài đặt hiện
 tại. Nếu sau này đổi sang bucket hoặc endpoint khác, media cũ trên S3 sẽ không
-mở được cho tới khi bạn tự chép object sang. Media nằm dưới tiền tố cũ vẫn mở
+mở được cho tới khi bạn tự chép object sang. Các object cũ trong mục **Thử lại
+nền** nhớ bucket nơi chúng được tạo; sau khi đổi bucket hoặc endpoint chúng không bị xoá
+khỏi bucket mới mà ở lại danh sách ở trạng thái lỗi, và bạn phải tự xoá khỏi bucket cũ. Media nằm dưới tiền tố cũ vẫn mở
 được qua link ký. Lần tới khi media đó được cập nhật, bị xoá hoặc được thử lại,
 các object của nó sẽ được chuyển vào tiền tố hiện tại. Media bị giới hạn mà
 object không chuyển ra khỏi tiền tố cũ được thì không được phục vụ (404).
@@ -84,7 +86,8 @@ trạng thái **Đọc ẩn danh**:
   thông tin đăng nhập qua URL công khai (là URL CDN nếu có đặt), và nhận lại đúng
   nội dung. Sau đó object thử bị xoá.
 - **Media riêng tư bị lộ** (màu đỏ): plugin ghi thêm một object thử vào
-  `private/` và tải được nó mà không cần thông tin đăng nhập. Có thứ khác ngoài
+  `private/` và tải được nó mà không cần thông tin đăng nhập. Khi có URL CDN, plugin thử cả URL CDN
+  lẫn endpoint của bucket. Có thứ khác ngoài
   plugin (câu lệnh policy hoặc ACL cho cả bucket, hoặc origin CDN ký mọi yêu cầu)
   đang mở công khai `private/`, nên ai biết key đều đọc được media riêng tư, media
   bị hạn chế và media trả phí. Trang hiện cảnh báo. Hãy gỡ quy tắc đó trong trang

@@ -54,7 +54,10 @@ public class AdminS3StorageMediaMigrator extends EzyLoggable {
         this.mediaService = mediaService;
         this.dataMetaService = dataMetaService;
         this.fileSystemManager = fileSystemManager;
-        this.mediaFiles = new S3StorageMediaFiles(s3StorageSettingService::getClient);
+        this.mediaFiles = new S3StorageMediaFiles(
+            s3StorageSettingService::getClient,
+            keys -> mediaVisibilityService.trackStaleObjects(0L, keys)
+        );
     }
 
     public S3StorageMigrationResult migrate(MediaModel media) {
@@ -90,7 +93,10 @@ public class AdminS3StorageMediaMigrator extends EzyLoggable {
                 () -> saveMigratedObject(mediaId, mediaObject)
             );
         } catch (RuntimeException e) {
-            mediaVisibilityService.removeObjectsOrTrack(mediaId, mediaObject.getAllKeys());
+            mediaVisibilityService.removeUnreferencedObjectsOrTrack(
+                mediaId,
+                mediaObject.getAllKeys()
+            );
             throw e;
         }
     }

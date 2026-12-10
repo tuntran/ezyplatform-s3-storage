@@ -82,6 +82,10 @@ public class S3StorageClient extends EzyLoggable implements AutoCloseable {
         return prefix;
     }
 
+    public String getLocation() {
+        return settings.getEndpoint() + "/" + bucket;
+    }
+
     public void putObject(
         File file,
         String key,
@@ -219,6 +223,16 @@ public class S3StorageClient extends EzyLoggable implements AutoCloseable {
         }
     }
 
+    private String originUrl(String key) {
+        return S3StorageUrls.buildPublicUrl(
+            settings.getEndpoint(),
+            bucket,
+            settings.isPathStyle(),
+            null,
+            key
+        );
+    }
+
     public String publicUrl(String key) {
         return S3StorageUrls.buildPublicUrl(
             settings.getEndpoint(),
@@ -257,19 +271,27 @@ public class S3StorageClient extends EzyLoggable implements AutoCloseable {
     }
 
     public boolean isPublicPrefixReadable() {
-        return isAnonymouslyReadable(S3StorageObjectKeys.publicKeyPrefix(prefix));
+        return isAnonymouslyReadable(S3StorageObjectKeys.publicKeyPrefix(prefix), false);
     }
 
     public boolean isPrivatePrefixReadable() {
-        return isAnonymouslyReadable(S3StorageObjectKeys.visibilityPrefix(prefix, false) + "/");
+        return isAnonymouslyReadable(
+            S3StorageObjectKeys.visibilityPrefix(prefix, false) + "/",
+            true
+        );
     }
 
-    private boolean isAnonymouslyReadable(String keyPrefix) {
+    private boolean isAnonymouslyReadable(String keyPrefix, boolean alsoProbeOrigin) {
         String probeKey = keyPrefix + newProbeName();
         byte[] content = probeKey.getBytes(StandardCharsets.UTF_8);
         putObject(content, probeKey, PROBE_CONTENT_TYPE, PROBE_CACHE_CONTROL);
         try {
-            return Arrays.equals(content, anonymousGet(publicUrl(probeKey)));
+            if (Arrays.equals(content, anonymousGet(publicUrl(probeKey)))) {
+                return true;
+            }
+            return alsoProbeOrigin
+                && !isBlank(settings.getPublicBaseUrl())
+                && Arrays.equals(content, anonymousGet(originUrl(probeKey)));
         } finally {
             removeObjectQuietly(probeKey);
         }

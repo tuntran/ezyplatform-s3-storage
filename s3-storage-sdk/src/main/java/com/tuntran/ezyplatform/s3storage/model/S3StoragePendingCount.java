@@ -10,5 +10,6 @@ public class S3StoragePendingCount {
     private final int media;
     private final int staleObjects;
     private final int failing;
-    private final boolean capped;
+    private final boolean mediaCapped;
+    private final boolean staleObjectsCapped;
 }

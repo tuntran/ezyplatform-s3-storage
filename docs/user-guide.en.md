@@ -55,7 +55,10 @@ save. Saved changes reach admin and web within a few seconds without a restart.
 Choose the bucket, endpoint and prefix before you upload media. Each media file
 remembers its full object key, but the plugin always reads from the bucket in
 the current settings. Moving to another bucket or endpoint later makes existing
-S3 media unreachable until you copy the objects yourself. Media stored under an
+S3 media unreachable until you copy the objects yourself. Old objects listed
+under **Background retries** remember the bucket they were created in; after a
+bucket or endpoint change they are not deleted from the new bucket, stay in the
+list as failing, and must be deleted from the old bucket by hand. Media stored under an
 old prefix keep working through signed links. The next time such a media is
 updated, deleted or retried, its objects are moved into the current prefix. A
 restricted media whose object cannot be moved out of the old prefix is not
@@ -84,7 +87,8 @@ status:
   without credentials through the public URL (the CDN URL when one is set), and
   got the same bytes back. The probe is then deleted.
 - **Private media exposed** (red): the plugin also wrote a probe under
-  `private/` and could download it without credentials. Something other than the
+  `private/` and could download it without credentials. When a CDN URL is set,
+  the plugin tries both the CDN URL and the bucket endpoint directly. Something other than the
   plugin (a policy statement or ACL for the whole bucket, or a CDN origin that
   signs every request) makes `private/` public, so private, restricted and paid
   media can be read by anyone who knows a key. The page shows a warning. Remove

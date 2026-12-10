@@ -229,7 +229,9 @@ sequenceDiagram
 - an object that could not be deleted (old key after a move or replace, rolled
   back copy): data type `s3_storage_stale_object`, data id = media id (0 for an
   upload whose media row was never created), unique key `o` + SHA-1 of the key,
-  text value = the object key.
+  text value = the object key, metadata = `<endpoint>/<bucket>` the object was
+  written to (empty on older rows). The unique key hashes the location and the
+  key together.
 
 Both store the number of failed attempts (decimal value) and the time of the
 next attempt (number value, ms). Recording a media that is already pending keeps
@@ -248,7 +250,10 @@ last page, so rows that keep failing cannot starve the others.
   run once more; if that second run fails, the media is recorded again. This
   closes the window in which a new failure from another thread or JVM could be
   lost with the deleted row.
-- Stale object: delete the object, then the row.
+- Stale object: skip the delete and keep the row (counted as failing) when its
+  location is another bucket or endpoint than the current one; drop the row
+  without deleting when the media's meta references the key; otherwise delete
+  the object, then the row.
 
 A failure increments the attempt count and sets the next attempt to
 60 s × 2^(attempts-1), at most 1 hour. Nothing is ever dropped. One ERROR is
@@ -303,7 +308,7 @@ restarted) is reported as stopped and interrupted and can be started again.
 | Core setting | `ezyplatform_media_up_down_loader_name` | Set to `s3-storage` while enabled |
 | `ezy_unique_data` | data type = core media table, unique key `s3_storage_object_key` | Text value: current object key. Metadata JSON: `extraKeys` (name to key), `width`, `height`. Kept after a permanent delete while its objects could not be removed. |
 | `ezy_unique_data` | data type `s3_storage_pending_media`, data id = media id, unique key `s3_storage_pending` | Media whose move or delete must be retried; number value = next attempt (ms), decimal value = failed attempts |
-| `ezy_unique_data` | data type `s3_storage_stale_object`, data id = media id, unique key `o` + SHA-1 of the object key | Object to delete; text value = object key, number value = next attempt (ms), decimal value = failed attempts |
+| `ezy_unique_data` | data type `s3_storage_stale_object`, data id = media id, unique key `o` + SHA-1 of the object key | Object to delete; text value = object key, metadata = `<endpoint>/<bucket>`, number value = next attempt (ms), decimal value = failed attempts |
 
 Object key layout: `<prefix>/<public|private>/<media folder>/<version>/<name>`,
 version `yyyyMMddHHmmssSSS-<8 random hex>` in UTC. Builders and parsers are in
@@ -334,7 +339,8 @@ disabling takes effect with a short delay.
 `GET /s3-storage/api/v1/settings/public-read` writes a probe object under
 `<prefix>/private/` and one under `<prefix>/public/` and reads each anonymously
 through the public URL. If the private probe is readable (for example a policy
-or ACL that makes the whole bucket public) the status is `PRIVATE_EXPOSED`, never
+or ACL that makes the whole bucket public) the status is `PRIVATE_EXPOSED` (with a CDN base URL the private probe reads through both the
+CDN URL and the bucket endpoint), never
 `READABLE`, a WARN is logged and the settings page shows a red warning. Otherwise
 the status is `READABLE` or `NOT_READABLE` from the public probe, or `UNKNOWN`
 when a probe fails. Enabling the plugin is not blocked by this state.

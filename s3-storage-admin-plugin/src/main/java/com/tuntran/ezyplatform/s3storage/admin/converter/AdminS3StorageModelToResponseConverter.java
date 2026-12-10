@@ -42,7 +42,8 @@ public class AdminS3StorageModelToResponseConverter {
             .pendingMedia(count.getMedia())
             .pendingObjects(count.getStaleObjects())
             .failing(count.getFailing())
-            .capped(count.isCapped())
+            .mediaCapped(count.isMediaCapped())
+            .objectsCapped(count.isStaleObjectsCapped())
             .build();
     }
 

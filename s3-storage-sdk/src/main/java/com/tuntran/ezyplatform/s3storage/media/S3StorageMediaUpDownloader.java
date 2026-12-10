@@ -91,7 +91,8 @@ public abstract class S3StorageMediaUpDownloader
         this.mediaVisibilityService = dependencies.mediaVisibilityService;
         this.mediaAccess = dependencies.mediaAccess;
         this.mediaFiles = new S3StorageMediaFiles(
-            dependencies.s3StorageSettingService::getClient
+            dependencies.s3StorageSettingService::getClient,
+            keys -> dependencies.mediaVisibilityService.trackStaleObjects(0L, keys)
         );
         this.settingService = dependencies.settingService;
         this.mediaService = dependencies.mediaService;

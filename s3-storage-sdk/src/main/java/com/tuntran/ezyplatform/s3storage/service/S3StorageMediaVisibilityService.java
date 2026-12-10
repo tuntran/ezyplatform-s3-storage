@@ -12,6 +12,7 @@ import org.youngmonkeys.ezyplatform.service.MediaService;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -220,7 +221,40 @@ public class S3StorageMediaVisibilityService extends EzyLoggable implements EzyD
             failedKeys,
             mediaId
         );
-        pendingService.markStaleObjects(mediaId, failedKeys);
+        trackStaleObjects(mediaId, failedKeys);
+    }
+
+    public void trackStaleObjects(long mediaId, Collection<String> keys) {
+        pendingService.markStaleObjects(mediaId, keys, currentLocation());
+    }
+
+    public void removeUnreferencedObjectsOrTrack(long mediaId, Collection<String> keys) {
+        Set<String> referencedKeys = readReferencedKeys(mediaId);
+        List<String> removableKeys = new ArrayList<>();
+        for (String key : keys) {
+            if (!referencedKeys.contains(key)) {
+                removableKeys.add(key);
+            }
+        }
+        removeObjectsOrTrack(mediaId, removableKeys);
+    }
+
+    public boolean isKeyReferenced(long mediaId, String key) {
+        return readReferencedKeys(mediaId).contains(key);
+    }
+
+    private Set<String> readReferencedKeys(long mediaId) {
+        S3StorageMediaObject mediaObject = mediaObjectService.getMediaObject(mediaId);
+        return mediaObject == null ? Collections.emptySet() : mediaObject.getAllKeys();
+    }
+
+    private String currentLocation() {
+        try {
+            return s3StorageSettingService.getClient().getLocation();
+        } catch (RuntimeException e) {
+            logger.warn("can not read current s3 location", e);
+            return null;
+        }
     }
 
     public boolean syncVisibility(long mediaId) {
@@ -333,8 +367,8 @@ public class S3StorageMediaVisibilityService extends EzyLoggable implements EzyD
         List<String> copiedKeys = new ArrayList<>();
         try {
             for (Map.Entry<String, String> move : moves.entrySet()) {
-                client.copyObject(move.getKey(), move.getValue(), null, cacheControl);
                 copiedKeys.add(move.getValue());
+                client.copyObject(move.getKey(), move.getValue(), null, cacheControl);
             }
             if (isChangedConcurrently(mediaId, current)) {
                 removeObjectsOrTrack(mediaId, copiedKeys);
@@ -342,18 +376,49 @@ public class S3StorageMediaVisibilityService extends EzyLoggable implements EzyD
             }
             mediaObjectService.saveMediaObject(mediaId, moved);
         } catch (RuntimeException e) {
-            removeObjectsOrTrack(mediaId, copiedKeys);
-            if (isChangedConcurrently(mediaId, current)) {
-                logger.info("s3 objects of media: {} changed concurrently", mediaId);
-                return false;
-            }
-            throw e;
+            return handleCopyAndSaveFailure(mediaId, current, moved, copiedKeys, e);
         }
         if (isChangedConcurrently(mediaId, moved)) {
             removeObjectsOrTrack(mediaId, copiedKeys);
             return false;
         }
         return true;
+    }
+
+    private boolean handleCopyAndSaveFailure(
+        long mediaId,
+        S3StorageMediaObject current,
+        S3StorageMediaObject moved,
+        List<String> copiedKeys,
+        RuntimeException error
+    ) {
+        S3StorageMediaObject stored;
+        try {
+            stored = mediaObjectService.getMediaObject(mediaId);
+        } catch (RuntimeException e) {
+            logger.error("can not read s3 objects of media: {} after a failed save", mediaId, e);
+            error.addSuppressed(e);
+            throw error;
+        }
+        if (Objects.equals(stored, moved)) {
+            logger.warn("s3 objects of media: {} were saved despite an error", mediaId, error);
+            return true;
+        }
+        Set<String> referencedKeys = stored == null
+            ? Collections.emptySet()
+            : stored.getAllKeys();
+        List<String> removableKeys = new ArrayList<>();
+        for (String key : copiedKeys) {
+            if (!referencedKeys.contains(key)) {
+                removableKeys.add(key);
+            }
+        }
+        removeObjectsOrTrack(mediaId, removableKeys);
+        if (!Objects.equals(stored, current)) {
+            logger.info("s3 objects of media: {} changed concurrently", mediaId);
+            return false;
+        }
+        throw error;
     }
 
     private boolean isChangedConcurrently(long mediaId, S3StorageMediaObject expected) {

@@ -60,7 +60,8 @@ public class S3StorageMediaPendingService extends EzyLoggable {
                     UNIQUE_KEY_PENDING,
                     null,
                     0,
-                    clock.getAsLong()
+                    clock.getAsLong(),
+                    null
                 );
             }
             return true;
@@ -73,17 +74,22 @@ public class S3StorageMediaPendingService extends EzyLoggable {
         }
     }
 
-    public boolean markStaleObjects(long mediaId, Collection<String> objectKeys) {
+    public boolean markStaleObjects(
+        long mediaId,
+        Collection<String> objectKeys,
+        String location
+    ) {
         boolean answer = true;
         for (String objectKey : objectKeys) {
             try {
                 save(
                     DATA_TYPE_STALE_OBJECT,
                     mediaId,
-                    staleObjectUniqueKey(objectKey),
+                    staleObjectUniqueKey(location, objectKey),
                     objectKey,
                     0,
-                    clock.getAsLong()
+                    clock.getAsLong(),
+                    location
                 );
             } catch (RuntimeException e) {
                 logger.error(
@@ -131,10 +137,11 @@ public class S3StorageMediaPendingService extends EzyLoggable {
             item.getMediaId(),
             item.getKind() == S3StoragePendingItem.Kind.MEDIA
                 ? UNIQUE_KEY_PENDING
-                : staleObjectUniqueKey(item.getObjectKey()),
+                : staleObjectUniqueKey(item.getLocation(), item.getObjectKey()),
             item.getObjectKey(),
             attempts,
-            clock.getAsLong() + delay
+            clock.getAsLong() + delay,
+            item.getLocation()
         );
         return delay;
     }
@@ -146,7 +153,8 @@ public class S3StorageMediaPendingService extends EzyLoggable {
             media[0],
             staleObjects[0],
             media[1] + staleObjects[1],
-            media[0] >= max || staleObjects[0] >= max
+            media[0] >= max,
+            staleObjects[0] >= max
         );
     }
 
@@ -162,10 +170,13 @@ public class S3StorageMediaPendingService extends EzyLoggable {
         return Math.min(delay, MAX_RETRY_DELAY_MILLIS);
     }
 
-    public static String staleObjectUniqueKey(String objectKey) {
+    public static String staleObjectUniqueKey(String location, String objectKey) {
         try {
+            String source = location == null || location.isEmpty()
+                ? objectKey
+                : location + "\n" + objectKey;
             byte[] digest = MessageDigest.getInstance("SHA-1")
-                .digest(objectKey.getBytes(StandardCharsets.UTF_8));
+                .digest(source.getBytes(StandardCharsets.UTF_8));
             StringBuilder builder = new StringBuilder(UNIQUE_KEY_STALE_OBJECT_PREFIX);
             for (byte b : digest) {
                 builder.append(String.format("%02x", b));
@@ -200,7 +211,8 @@ public class S3StorageMediaPendingService extends EzyLoggable {
         String uniqueKey,
         String textValue,
         int attempts,
-        long nextAttemptAt
+        long nextAttemptAt,
+        String location
     ) {
         uniqueDataService.saveDataMeta(
             UniqueDataModel.builder()
@@ -210,6 +222,7 @@ public class S3StorageMediaPendingService extends EzyLoggable {
                 .textValue(textValue)
                 .numberValue(BigInteger.valueOf(nextAttemptAt))
                 .decimalValue(BigDecimal.valueOf(attempts))
+                .metadata(location)
                 .build()
         );
     }
@@ -232,6 +245,7 @@ public class S3StorageMediaPendingService extends EzyLoggable {
             kind,
             entity.getDataId(),
             kind == S3StoragePendingItem.Kind.MEDIA ? null : entity.getTextValue(),
+            kind == S3StoragePendingItem.Kind.MEDIA ? null : entity.getMetadata(),
             attemptsOf(entity),
             nextAttemptAt == null ? 0L : nextAttemptAt.longValue()
         );

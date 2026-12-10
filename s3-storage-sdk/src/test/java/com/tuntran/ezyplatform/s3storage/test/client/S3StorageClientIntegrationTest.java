@@ -215,6 +215,40 @@ public class S3StorageClientIntegrationTest {
     }
 
     @Test(dependsOnMethods = "publicPrefixTest")
+    public void wholeBucketPolicyExposesPrivatePrefixBehindCdnTest() throws Exception {
+        String policy = client.getBucketPolicy();
+        S3StorageSettings settings = new S3StorageSettings();
+        settings.setEndpoint(ENDPOINT);
+        settings.setRegion("us-east-1");
+        settings.setBucket(bucket);
+        settings.setAccessKey(ACCESS_KEY);
+        settings.setSecretKey(SECRET_KEY);
+        settings.setPathStyle(true);
+        settings.setPrefix("/site/");
+        settings.setPublicBaseUrl(ENDPOINT + "/" + bucket + "/cdn-only");
+        adminClient.setBucketPolicy(
+            SetBucketPolicyArgs.builder()
+                .bucket(bucket)
+                .config(
+                    "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\","
+                        + "\"Principal\":{\"AWS\":[\"*\"]},\"Action\":[\"s3:GetObject\"],"
+                        + "\"Resource\":[\"arn:aws:s3:::" + bucket + "/*\"]}]}"
+                )
+                .build()
+        );
+        try (S3StorageClient cdnClient = new S3StorageClientFactory().create(settings)) {
+            assertTrue(cdnClient.isPrivatePrefixReadable());
+        } finally {
+            adminClient.setBucketPolicy(
+                SetBucketPolicyArgs.builder().bucket(bucket).config(policy).build()
+            );
+        }
+        try (S3StorageClient cdnClient = new S3StorageClientFactory().create(settings)) {
+            assertFalse(cdnClient.isPrivatePrefixReadable());
+        }
+    }
+
+    @Test(dependsOnMethods = "publicPrefixTest")
     public void wholeBucketPolicyExposesPrivatePrefixTest() throws Exception {
         String policy = client.getBucketPolicy();
         adminClient.setBucketPolicy(

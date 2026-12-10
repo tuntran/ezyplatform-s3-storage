@@ -108,6 +108,7 @@ public class AdminS3StoragePendingRetryService extends EzyLoggable implements Ez
         while (processed < BATCH_SIZE && scanned < SCAN_LIMIT) {
             List<S3StoragePendingItem> items = pendingService.getItems(kind, offset, PAGE_SIZE);
             int index = 0;
+            int removed = 0;
             for (; index < items.size() && processed < BATCH_SIZE; ++index) {
                 S3StoragePendingItem item = items.get(index);
                 if (item.getNextAttemptAt() > now) {
@@ -116,18 +117,18 @@ public class AdminS3StoragePendingRetryService extends EzyLoggable implements Ez
                 ++processed;
                 if (retry(item)) {
                     ++done;
+                    ++removed;
                 }
             }
             scanned += index;
+            offset += index - removed;
             if (index < items.size()) {
-                offset += index;
                 break;
             }
             if (items.size() < PAGE_SIZE) {
                 offset = 0;
                 break;
             }
-            offset += items.size();
         }
         cursors.put(kind, offset);
         if (processed > 0) {
@@ -198,10 +199,20 @@ public class AdminS3StoragePendingRetryService extends EzyLoggable implements Ez
 
     private boolean retryStaleObject(S3StoragePendingItem item) {
         String objectKey = item.getObjectKey();
-        if (!isBlank(objectKey)
-            && !mediaFiles.removeObjects(Collections.singleton(objectKey))
-        ) {
-            return false;
+        if (!isBlank(objectKey)) {
+            String location = item.getLocation();
+            if (!isBlank(location)
+                && !location.equals(s3StorageSettingService.getClient().getLocation())
+            ) {
+                throw new IllegalStateException(
+                    "object belongs to another bucket: " + location
+                );
+            }
+            if (!mediaVisibilityService.isKeyReferenced(item.getMediaId(), objectKey)
+                && !mediaFiles.removeObjects(Collections.singleton(objectKey))
+            ) {
+                return false;
+            }
         }
         pendingService.remove(item);
         return true;

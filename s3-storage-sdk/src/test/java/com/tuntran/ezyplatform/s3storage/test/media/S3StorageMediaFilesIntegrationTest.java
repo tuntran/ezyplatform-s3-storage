@@ -238,7 +238,7 @@ public class S3StorageMediaFilesIntegrationTest {
     }
 
     @Test
-    public void removeObjectsQuietlyTest() throws Exception {
+    public void removeObjectsTest() throws Exception {
         File tempFile = newTempFile("gone.png", "bytes");
         S3StorageStoredMediaFile stored;
         try {
@@ -252,8 +252,10 @@ public class S3StorageMediaFilesIntegrationTest {
         } finally {
             mediaFiles.deleteTempFolder(tempFile);
         }
-        mediaFiles.removeObjectsQuietly(
-            Arrays.asList(stored.getKey(), "site/public/images/missing/none.png")
+        assertTrue(
+            mediaFiles.removeObjects(
+                Arrays.asList(stored.getKey(), "site/public/images/missing/none.png")
+            )
         );
         assertNull(client.statObject(stored.getKey()));
     }

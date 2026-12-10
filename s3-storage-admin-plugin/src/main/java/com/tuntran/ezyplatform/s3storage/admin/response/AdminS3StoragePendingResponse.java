@@ -9,5 +9,6 @@ public class AdminS3StoragePendingResponse {
     private int pendingMedia;
     private int pendingObjects;
     private int failing;
-    private boolean capped;
+    private boolean mediaCapped;
+    private boolean objectsCapped;
 }

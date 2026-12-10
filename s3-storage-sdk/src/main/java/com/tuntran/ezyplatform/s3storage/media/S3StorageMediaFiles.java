@@ -23,6 +23,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.TEMP_FOLDER_NAME;
@@ -35,6 +36,7 @@ public class S3StorageMediaFiles extends EzyLoggable {
 
     private final Supplier<S3StorageClient> clientSupplier;
     private final File tempRoot;
+    private final Consumer<Collection<String>> failedRemovalHandler;
 
     public S3StorageMediaFiles(Supplier<S3StorageClient> clientSupplier) {
         this(
@@ -47,8 +49,28 @@ public class S3StorageMediaFiles extends EzyLoggable {
         Supplier<S3StorageClient> clientSupplier,
         File tempRoot
     ) {
+        this(clientSupplier, tempRoot, keys -> { });
+    }
+
+    public S3StorageMediaFiles(
+        Supplier<S3StorageClient> clientSupplier,
+        Consumer<Collection<String>> failedRemovalHandler
+    ) {
+        this(
+            clientSupplier,
+            new File(System.getProperty("java.io.tmpdir"), TEMP_FOLDER_NAME),
+            failedRemovalHandler
+        );
+    }
+
+    public S3StorageMediaFiles(
+        Supplier<S3StorageClient> clientSupplier,
+        File tempRoot,
+        Consumer<Collection<String>> failedRemovalHandler
+    ) {
         this.clientSupplier = clientSupplier;
         this.tempRoot = tempRoot;
+        this.failedRemovalHandler = failedRemovalHandler;
     }
 
     public File newTempFile(String fileName) {
@@ -114,27 +136,30 @@ public class S3StorageMediaFiles extends EzyLoggable {
         String cacheControl = objectCacheControl(publicMedia);
         Map<String, String> extraKeys = new LinkedHashMap<>();
         File originalSizeFile = getOriginalSizeFile(folder, reduceResult);
-        client.putObject(storedFile, key, mimeType, cacheControl);
-        if (originalSizeFile != null) {
-            String originalSizeKey = S3StorageObjectKeys.buildObjectKey(
-                client.getPrefix(),
-                publicMedia,
-                mediaFolder,
-                version,
-                originalSizeFile.getName()
-            );
-            try {
+        List<String> attemptedKeys = new ArrayList<>();
+        try {
+            attemptedKeys.add(key);
+            client.putObject(storedFile, key, mimeType, cacheControl);
+            if (originalSizeFile != null) {
+                String originalSizeKey = S3StorageObjectKeys.buildObjectKey(
+                    client.getPrefix(),
+                    publicMedia,
+                    mediaFolder,
+                    version,
+                    originalSizeFile.getName()
+                );
+                attemptedKeys.add(originalSizeKey);
                 client.putObject(
                     originalSizeFile,
                     originalSizeKey,
                     fileMetadata.getMimeType(),
                     cacheControl
                 );
-            } catch (RuntimeException e) {
-                removeObjectQuietly(client, key);
-                throw e;
+                extraKeys.put(originalSizeFile.getName(), originalSizeKey);
             }
-            extraKeys.put(originalSizeFile.getName(), originalSizeKey);
+        } catch (RuntimeException e) {
+            rollback(client, attemptedKeys);
+            throw e;
         }
         ImageSize imageSize = readImageSize(fileMetadata.getMediaType(), storedFile);
         return new S3StorageStoredMediaFile(
@@ -168,19 +193,17 @@ public class S3StorageMediaFiles extends EzyLoggable {
                 buildLocalFileKey(client, publicMedia, mediaFolder, version, extraFile)
             );
         }
-        List<String> storedKeys = new ArrayList<>();
+        List<String> attemptedKeys = new ArrayList<>();
         try {
+            attemptedKeys.add(key);
             client.putObject(mediaFile, key, mimeType, cacheControl);
-            storedKeys.add(key);
             for (Map.Entry<File, String> entry : extraFileMimeTypes.entrySet()) {
                 String extraKey = extraKeys.get(entry.getKey().getName());
+                attemptedKeys.add(extraKey);
                 client.putObject(entry.getKey(), extraKey, entry.getValue(), cacheControl);
-                storedKeys.add(extraKey);
             }
         } catch (RuntimeException e) {
-            for (String storedKey : storedKeys) {
-                removeObjectQuietly(client, storedKey);
-            }
+            rollback(client, attemptedKeys);
             throw e;
         }
         ImageSize imageSize = readImageSizeOrZero(mediaType, mediaFile);
@@ -220,10 +243,6 @@ public class S3StorageMediaFiles extends EzyLoggable {
         }
     }
 
-    public void removeObjectsQuietly(Collection<String> keys) {
-        removeObjects(keys);
-    }
-
     public boolean removeObjects(Collection<String> keys) {
         return removeObjectsAndGetFailedKeys(keys).isEmpty();
     }
@@ -247,6 +266,18 @@ public class S3StorageMediaFiles extends EzyLoggable {
             }
         }
         return failedKeys;
+    }
+
+    private void rollback(S3StorageClient client, Collection<String> keys) {
+        Set<String> failedKeys = new LinkedHashSet<>();
+        for (String key : keys) {
+            if (!removeObjectQuietly(client, key)) {
+                failedKeys.add(key);
+            }
+        }
+        if (!failedKeys.isEmpty()) {
+            failedRemovalHandler.accept(failedKeys);
+        }
     }
 
     private boolean removeObjectQuietly(S3StorageClient client, String key) {

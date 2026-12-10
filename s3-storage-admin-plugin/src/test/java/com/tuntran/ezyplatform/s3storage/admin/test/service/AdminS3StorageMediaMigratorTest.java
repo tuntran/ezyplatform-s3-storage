@@ -11,6 +11,7 @@ import com.tuntran.ezyplatform.s3storage.client.S3StorageException;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageMediaObject;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Matchers;
+import org.mockito.stubbing.Answer;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
@@ -409,12 +410,15 @@ public class AdminS3StorageMediaMigratorTest {
         when(
             service.tryWithMediaLock(anyLong(), anyLong(), Matchers.<Supplier<Object>>any())
         ).thenAnswer(invocation -> ((Supplier<Object>) invocation.getArguments()[2]).get());
-        doAnswer(invocation -> {
+        Answer<Object> removeKeys = invocation -> {
             for (Object key : (Collection<Object>) invocation.getArguments()[1]) {
                 client.removeObject((String) key);
             }
             return null;
-        }).when(service).removeObjectsOrTrack(anyLong(), anyCollection());
+        };
+        doAnswer(removeKeys).when(service).removeObjectsOrTrack(anyLong(), anyCollection());
+        doAnswer(removeKeys).when(service)
+            .removeUnreferencedObjectsOrTrack(anyLong(), anyCollection());
         return service;
     }
 }

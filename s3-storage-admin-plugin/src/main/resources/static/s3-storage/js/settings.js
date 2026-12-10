@@ -201,8 +201,8 @@ s3Storage.pendingText = function(value, capped) {
 };
 
 s3Storage.renderPending = function(result) {
-    $('#s3PendingMedia').text(s3Storage.pendingText(result.pendingMedia, result.capped));
-    $('#s3PendingObjects').text(s3Storage.pendingText(result.pendingObjects, result.capped));
+    $('#s3PendingMedia').text(s3Storage.pendingText(result.pendingMedia, result.mediaCapped));
+    $('#s3PendingObjects').text(s3Storage.pendingText(result.pendingObjects, result.objectsCapped));
     $('#s3PendingFailing').text(result.failing);
 };
 
