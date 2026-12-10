@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 #
 # End-to-end verification of the S3 Storage plugin against a running EzyPlatform
-# (admin and web) and a MinIO server. It covers the Done means 1-8 of issue #1.
+# (admin and web) and a MinIO server. It covers the Done means 1-8 of issue #1,
+# plus the access rules (removed, restored and owner-only media) and the background
+# retry of a move that failed while the storage was down.
 #
 # Every check sends real HTTP requests and prints one PASS, FAIL or SKIP line
 # with the status codes and headers it observed. The script exits 1 when a check
@@ -24,6 +26,9 @@
 #   E2E_S3_SECRET_KEY     S3 secret of the test copy, used only to prove it is never
 #                         returned or stored in plain text                (minioadmin)
 #   E2E_FIXTURE           PNG uploaded by the checks             (E2E_TEST_DIR/fixtures/a.png)
+#
+# The retry check stops the MinIO container for a few seconds and starts it again,
+# then waits up to RETRY_TIMEOUT seconds for the admin scheduler (every 60 seconds).
 #
 # Requirements: bash, curl, python3 and docker. Raw object URLs are built as
 # endpoint/bucket/key, which matches the path-style setting of the test copy.
@@ -49,6 +54,7 @@ LOADER_KEY="ezyplatform_media_up_down_loader_name"
 PLUGIN_LOADER="s3-storage"
 PUBLIC_CACHE="public, max-age=31536000, immutable"
 MIGRATION_TIMEOUT=300
+RETRY_TIMEOUT=180
 LOADER_WAIT=20
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/s3-e2e.XXXXXX") || exit 2
@@ -76,6 +82,7 @@ FIXTURE_SHA=""
 OLD_LOADER=""
 LOADER_CHANGED=0
 AUTH_OK=0
+MINIO_STOPPED=0
 
 pass() { PASS_COUNT=$((PASS_COUNT + 1)); printf 'PASS  %-34s %s\n' "$1" "$2"; }
 fail() { FAIL_COUNT=$((FAIL_COUNT + 1)); printf 'FAIL  %-34s %s\n' "$1" "$2"; }
@@ -164,6 +171,48 @@ minio_size() {
 }
 
 have_sql() { [ -x "$SQL_CMD" ]; }
+
+raw_url() { printf '%s/%s/%s' "${ENDPOINT%/}" "$BUCKET" "$1"; }
+
+# current_key ID NAME: stored object key of a media, from the database when possible,
+# otherwise from the admin redirect (which can itself trigger a move).
+current_key() {
+    if have_sql; then
+        sql "SELECT text_value FROM ezy_unique_data WHERE data_type='ezy_medias' AND data_id=$1 AND unique_key='s3_storage_object_key'"
+    else
+        fetch_redirect "$ADMIN_URL" "$2" "$WORK/current-key" "$ADMIN_HDR"
+        printf '%s\n' "$REDIRECT_KEY"
+    fi
+}
+
+# update_body MEDIA_JSON OWNER_ONLY OUT: media update body that keeps the media's own text fields.
+update_body() {
+    python3 -I -c '
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+body = {k: d.get(k) or "" for k in ["alternativeText", "title", "caption", "description"]}
+body["groupName"] = d.get("groupName")
+body["notPublic"] = False
+body["accessToOwnerOnly"] = sys.argv[2] == "true"
+json.dump(body, open(sys.argv[3], "w", encoding="utf-8"))
+' "$1" "$2" "$3"
+}
+
+pending_rows() {
+    sql "SELECT COUNT(*) FROM ezy_unique_data WHERE data_type='s3_storage_pending_media' AND data_id=$1"
+}
+
+minio_live() {
+    [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "${ENDPOINT%/}/minio/health/live")" = 200 ]
+}
+
+start_minio() {
+    local deadline
+    docker start "$MINIO_CONTAINER" >/dev/null 2>&1
+    deadline=$(($(date +%s) + 60))
+    until minio_live || [ "$(date +%s)" -ge "$deadline" ]; do sleep 1; done
+    MINIO_STOPPED=0
+}
 
 sql() { "$SQL_CMD" -N -B -e "$1" 2>/dev/null | tr -d '\r'; }
 
@@ -505,6 +554,156 @@ section_dm5() {
     fi
 }
 
+section_access() {
+    section "ACC restricted media stay out of public/: removed, restored, owner-only"
+    media_upload ACC.upload "$ADMIN_URL" "$ADMIN_HDR" false ADMIN "$WORK/acc-upload"
+    local id="$UPLOAD_ID" name="$UPLOAD_NAME" public_key key code old_raw new_raw anon ok cc
+    public_key=$(current_key "$id" "$name")
+
+    http DELETE "$ADMIN_URL/api/v1/media/$id" "$WORK/acc-del1" -H "@$ADMIN_HDR"
+    code="$HTTP_CODE"
+    key=$(current_key "$id" "$name")
+    http GET "$(raw_url "$public_key")" "$WORK/acc-del1-old"
+    old_raw="$HTTP_CODE"
+    http GET "$(raw_url "$key")" "$WORK/acc-del1-new"
+    new_raw="$HTTP_CODE"
+    ok=1
+    [ "$code" = 204 ] || ok=0
+    key_is "$key" private || ok=0
+    [ "$(minio_size "$key")" = "$FIXTURE_SIZE" ] || ok=0
+    [ -z "$(minio_size "$public_key")" ] || ok=0
+    [ "$old_raw" != 200 ] || ok=0
+    [ "$new_raw" = 403 ] || ok=0
+    verdict ACC.removed-moves-to-private "$ok" "delete1=$code keyUnderPrivate=$(yesno "$(key_is "$key" private && echo true)") oldPublicUrl=$old_raw newKeyUnsigned=$new_raw"
+
+    http GET "$WEB_URL/api/v1/media/$name" "$WORK/acc-removed-anon"
+    anon="$HTTP_CODE"
+    fetch_redirect "$ADMIN_URL" "$name" "$WORK/acc-removed-admin" "$ADMIN_HDR"
+    cc=$(header "$WORK/acc-removed-admin" Cache-Control)
+    ok=1
+    [ "$anon" = 404 ] || ok=0
+    [ "$REDIRECT_CODE" = 302 ] || ok=0
+    key_is "$REDIRECT_KEY" private || ok=0
+    contains "$REDIRECT_LOC" "X-Amz-Signature=" || ok=0
+    contains "$cc" no-store || ok=0
+    verdict ACC.removed-served-signed-only "$ok" "anonymous=$anon admin=$REDIRECT_CODE location=$(safe_url "$REDIRECT_LOC") cacheControl=\"$cc\""
+
+    http PUT "$ADMIN_URL/api/v1/media/$id/restore" "$WORK/acc-restore" -H "@$ADMIN_HDR"
+    code="$HTTP_CODE"
+    fetch_redirect "$WEB_URL" "$name" "$WORK/acc-restored-anon"
+    ok=1
+    [ "$code" = 204 ] || ok=0
+    [ "$REDIRECT_CODE" = 302 ] || ok=0
+    key_is "$REDIRECT_KEY" public || ok=0
+    [ -z "$(minio_size "$key")" ] || ok=0
+    verdict ACC.restored-moves-to-public "$ok" "restore=$code anonymous=$REDIRECT_CODE keyUnderPublic=$(yesno "$(key_is "$REDIRECT_KEY" public && echo true)") privateObjectGone=$(yesno "$([ -z "$(minio_size "$key")" ] && echo true)")"
+    check_object_bytes ACC.restored-public-object "$REDIRECT_LOC" "$PUBLIC_CACHE"
+    public_key="$REDIRECT_KEY"
+
+    update_body "$WORK/acc-upload.body" true "$WORK/acc-owner-on.json"
+    http PUT "$ADMIN_URL/api/v1/media/$id" "$WORK/acc-owner-on" -H "@$ADMIN_HDR" \
+        -H "Content-Type: application/json" --data-binary "@$WORK/acc-owner-on.json"
+    code="$HTTP_CODE"
+    http GET "$WEB_URL/api/v1/media/$name" "$WORK/acc-owner-anon"
+    anon="$HTTP_CODE"
+    key=$(current_key "$id" "$name")
+    http GET "$(raw_url "$key")" "$WORK/acc-owner-raw"
+    new_raw="$HTTP_CODE"
+    ok=1
+    [ "$code" = 204 ] || ok=0
+    [ "$anon" = 404 ] || ok=0
+    key_is "$key" private || ok=0
+    [ -z "$(minio_size "$public_key")" ] || ok=0
+    [ "$new_raw" = 403 ] || ok=0
+    verdict ACC.owner-only-moves-to-private "$ok" "update=$code anonymous=$anon keyUnderPrivate=$(yesno "$(key_is "$key" private && echo true)") oldPublicObjectGone=$(yesno "$([ -z "$(minio_size "$public_key")" ] && echo true)") unsigned=$new_raw"
+
+    fetch_redirect "$ADMIN_URL" "$name" "$WORK/acc-owner-admin" "$ADMIN_HDR"
+    ok=1
+    [ "$REDIRECT_CODE" = 302 ] || ok=0
+    key_is "$REDIRECT_KEY" private || ok=0
+    contains "$REDIRECT_LOC" "X-Amz-Signature=" || ok=0
+    verdict ACC.owner-only-owner-signed "$ok" "owner=$REDIRECT_CODE location=$(safe_url "$REDIRECT_LOC")"
+
+    if ! have_sql; then
+        skip ACC.flag-without-event "no SQL command (E2E_SQL_CMD)"
+        return
+    fi
+    update_body "$WORK/acc-upload.body" false "$WORK/acc-owner-off.json"
+    http PUT "$ADMIN_URL/api/v1/media/$id" "$WORK/acc-owner-off" -H "@$ADMIN_HDR" \
+        -H "Content-Type: application/json" --data-binary "@$WORK/acc-owner-off.json"
+    code="$HTTP_CODE"
+    public_key=$(current_key "$id" "$name")
+    ok=1; [ "$code" = 204 ] || ok=0; key_is "$public_key" public || ok=0
+    verdict ACC.owner-only-cleared-moves-to-public "$ok" "update=$code keyUnderPublic=$(yesno "$(key_is "$public_key" public && echo true)")"
+
+    sql "UPDATE ezy_data_meta SET meta_value='true' WHERE data_type='ezy_medias' AND data_id=$id AND meta_key='access_to_owner_only'" >/dev/null
+    http GET "$WEB_URL/api/v1/media/$name" "$WORK/acc-flag-anon"
+    anon="$HTTP_CODE"
+    fetch_redirect "$ADMIN_URL" "$name" "$WORK/acc-flag-admin" "$ADMIN_HDR"
+    key=$(current_key "$id" "$name")
+    ok=1
+    [ "$anon" = 404 ] || ok=0
+    [ "$REDIRECT_CODE" = 302 ] || ok=0
+    key_is "$REDIRECT_KEY" private || ok=0
+    contains "$REDIRECT_LOC" "X-Amz-Signature=" || ok=0
+    key_is "$key" private || ok=0
+    [ -z "$(minio_size "$public_key")" ] || ok=0
+    verdict ACC.flag-without-event-fixed-on-download "$ok" "flag set in the database (no event): anonymous=$anon owner=$REDIRECT_CODE redirectKeyUnderPrivate=$(yesno "$(key_is "$REDIRECT_KEY" private && echo true)") storedKeyUnderPrivate=$(yesno "$(key_is "$key" private && echo true)") oldPublicObjectGone=$(yesno "$([ -z "$(minio_size "$public_key")" ] && echo true)")"
+}
+
+section_retry() {
+    section "RETRY a move that failed while S3 was down is retried in the background"
+    if ! have_sql; then
+        skip RETRY.all "no SQL command (E2E_SQL_CMD); the check reads the stored key without triggering a move"
+        return
+    fi
+    media_upload RETRY.upload "$ADMIN_URL" "$ADMIN_HDR" false ADMIN "$WORK/retry-upload"
+    local id="$UPLOAD_ID" name="$UPLOAD_NAME" public_key key put pending admin_code anon ok
+    local started deadline elapsed old_raw size rows
+    public_key=$(current_key "$id" "$name")
+
+    docker stop "$MINIO_CONTAINER" >/dev/null 2>&1
+    MINIO_STOPPED=1
+    http PUT "$ADMIN_URL/api/v1/media/$name/unpublic" "$WORK/retry-unpublic" -H "@$ADMIN_HDR"
+    put="$HTTP_CODE"
+    pending=$(pending_rows "$id")
+    key=$(current_key "$id" "$name")
+    http GET "$ADMIN_URL/api/v1/media/$name" "$WORK/retry-admin-down" -H "@$ADMIN_HDR"
+    admin_code="$HTTP_CODE"
+    http GET "$WEB_URL/api/v1/media/$name" "$WORK/retry-anon-down"
+    anon="$HTTP_CODE"
+    ok=1
+    [ "$put" = 204 ] || ok=0
+    [ "$pending" = 1 ] || ok=0
+    [ "$key" = "$public_key" ] || ok=0
+    [ "$admin_code" = 404 ] || ok=0
+    [ -z "$(header "$WORK/retry-admin-down" Location)" ] || ok=0
+    [ "$anon" = 404 ] || ok=0
+    verdict RETRY.failed-move-not-served "$ok" "storage stopped: unpublic=$put pendingRows=$pending keyStillPublic=$(yesno "$([ "$key" = "$public_key" ] && echo true)") owner=$admin_code anonymous=$anon (no link while the object is under public/)"
+
+    start_minio
+    started=$(date +%s)
+    deadline=$((started + RETRY_TIMEOUT))
+    while :; do
+        key=$(current_key "$id" "$name")
+        rows=$(pending_rows "$id")
+        if key_is "$key" private && [ "$rows" = 0 ]; then break; fi
+        [ "$(date +%s)" -lt "$deadline" ] || break
+        sleep 5
+    done
+    elapsed=$(($(date +%s) - started))
+    http GET "$(raw_url "$public_key")" "$WORK/retry-old-raw"
+    old_raw="$HTTP_CODE"
+    size=$(minio_size "$key")
+    ok=1
+    key_is "$key" private || ok=0
+    [ "$rows" = 0 ] || ok=0
+    [ "$size" = "$FIXTURE_SIZE" ] || ok=0
+    [ -z "$(minio_size "$public_key")" ] || ok=0
+    [ "$old_raw" != 200 ] || ok=0
+    verdict RETRY.retried-to-private "$ok" "after restart: ${elapsed}s keyUnderPrivate=$(yesno "$(key_is "$key" private && echo true)") pendingRows=$rows objectSize=${size:-missing} oldPublicUrl=$old_raw"
+}
+
 progress_started() {
     http GET "$ADMIN_URL/s3-storage/api/v1/migration/progress" "$WORK/mig-before" -H "@$ADMIN_HDR"
     json_get "$WORK/mig-before.body" "d['startedAt']"
@@ -705,6 +904,10 @@ print(",".join(missing) or "none")
 
 cleanup() {
     local id c1
+    if [ "$MINIO_STOPPED" = 1 ]; then
+        start_minio
+        printf 'INFO  MinIO container started again at exit\n'
+    fi
     if [ -f "$ADMIN_HDR" ] && [ -n "$CREATED_IDS" ]; then
         printf '\nCleanup\n'
         for id in $CREATED_IDS; do
@@ -744,6 +947,8 @@ main() {
     section_dm3
     section_dm4
     section_dm5
+    section_access
+    section_retry
     section_dm6
     section_dm7
     section_dm8
