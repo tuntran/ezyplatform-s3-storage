@@ -1,0 +1,80 @@
+package com.tuntran.ezyplatform.s3storage.test.util;
+
+import com.tuntran.ezyplatform.s3storage.util.S3StorageObjectKeys;
+import org.testng.annotations.Test;
+
+import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertThrows;
+
+public class S3StorageObjectKeysTest {
+
+    @Test
+    public void normalizePathTest() {
+        assertEquals(S3StorageObjectKeys.normalizePath(null), "");
+        assertEquals(S3StorageObjectKeys.normalizePath(""), "");
+        assertEquals(S3StorageObjectKeys.normalizePath("/"), "");
+        assertEquals(S3StorageObjectKeys.normalizePath("  "), "");
+        assertEquals(S3StorageObjectKeys.normalizePath("/media/"), "media");
+        assertEquals(S3StorageObjectKeys.normalizePath("a//b/./c/"), "a/b/c");
+        assertEquals(S3StorageObjectKeys.normalizePath("\\site\\media "), "site/media");
+    }
+
+    @Test
+    public void normalizePathRejectsParentSegmentTest() {
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> S3StorageObjectKeys.normalizePath("a/../b")
+        );
+    }
+
+    @Test
+    public void buildObjectKeyWithoutPrefixTest() {
+        assertEquals(
+            S3StorageObjectKeys.buildObjectKey("", true, "images", "v1", "cat.png"),
+            "public/images/v1/cat.png"
+        );
+        assertEquals(
+            S3StorageObjectKeys.buildObjectKey(null, false, "files", "v2", "doc.pdf"),
+            "private/files/v2/doc.pdf"
+        );
+    }
+
+    @Test
+    public void buildObjectKeyWithPrefixTest() {
+        assertEquals(
+            S3StorageObjectKeys.buildObjectKey("/my-site//media/", true, "/images/", "v1", "a.png"),
+            "my-site/media/public/images/v1/a.png"
+        );
+        assertEquals(
+            S3StorageObjectKeys.buildObjectKey("site", false, "", "v1", "a.png"),
+            "site/private/v1/a.png"
+        );
+    }
+
+    @Test
+    public void buildObjectKeyRejectsInvalidSegmentsTest() {
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> S3StorageObjectKeys.buildObjectKey("", true, "images", "", "a.png")
+        );
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> S3StorageObjectKeys.buildObjectKey("", true, "images", "v1", "x/a.png")
+        );
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> S3StorageObjectKeys.buildObjectKey("", true, "images", "v1", "..")
+        );
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> S3StorageObjectKeys.buildObjectKey("", true, "images", "v1", null)
+        );
+    }
+
+    @Test
+    public void publicKeyPrefixTest() {
+        assertEquals(S3StorageObjectKeys.publicKeyPrefix(""), "public/");
+        assertEquals(S3StorageObjectKeys.publicKeyPrefix("/a/b/"), "a/b/public/");
+        assertEquals(S3StorageObjectKeys.visibilityPrefix("a", false), "a/private");
+    }
+}

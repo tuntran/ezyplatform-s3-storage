@@ -4,6 +4,7 @@
     <test name="All">
         <packages>
             <package name="com.tuntran.ezyplatform.s3storage.test" />
+            <package name="com.tuntran.ezyplatform.s3storage.test.*" />
         </packages>
     </test>
 </suite>

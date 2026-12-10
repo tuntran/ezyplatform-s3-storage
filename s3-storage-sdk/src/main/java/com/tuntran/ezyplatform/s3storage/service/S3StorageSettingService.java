@@ -1,0 +1,157 @@
+package com.tuntran.ezyplatform.s3storage.service;
+
+import com.tuntran.ezyplatform.s3storage.client.S3StorageClient;
+import com.tuntran.ezyplatform.s3storage.client.S3StorageClientFactory;
+import com.tuntran.ezyplatform.s3storage.model.S3StorageSettings;
+import com.tuntran.ezyplatform.s3storage.util.S3StorageObjectKeys;
+import com.tvd12.ezyfox.util.EzyLoggable;
+import org.youngmonkeys.ezyplatform.service.MutableSettingService;
+
+import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.SETTINGS_REFRESH_PERIOD_MILLIS;
+import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.SETTING_NAME_SECRET_KEY;
+import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.SETTING_NAME_SETTINGS;
+import static com.tvd12.ezyfox.io.EzyStrings.isBlank;
+import static com.tvd12.ezyfox.io.EzyStrings.isNotBlank;
+import static org.youngmonkeys.ezyplatform.service.DefaultSettingService.LAST_UPDATE_TIME_SUFFIX;
+
+public abstract class S3StorageSettingService extends EzyLoggable {
+
+    protected final MutableSettingService settingService;
+    private final S3StorageClientFactory clientFactory;
+    private final Object stateLock = new Object();
+    private volatile State state;
+
+    protected S3StorageSettingService(MutableSettingService settingService) {
+        this(settingService, new S3StorageClientFactory());
+    }
+
+    protected S3StorageSettingService(
+        MutableSettingService settingService,
+        S3StorageClientFactory clientFactory
+    ) {
+        this.settingService = settingService;
+        this.clientFactory = clientFactory;
+    }
+
+    public S3StorageSettings getSettings() {
+        return getState().settings.copy();
+    }
+
+    public boolean hasSecretKey() {
+        return isNotBlank(getState().settings.getSecretKey());
+    }
+
+    public S3StorageClient getClient() {
+        State current = getState();
+        S3StorageClient client = current.client;
+        if (client == null) {
+            synchronized (current) {
+                client = current.client;
+                if (client == null) {
+                    client = clientFactory.create(current.settings);
+                    current.client = client;
+                }
+            }
+        }
+        return client;
+    }
+
+    public S3StorageClient newClient(S3StorageSettings settings) {
+        S3StorageSettings actual = settings.copy();
+        if (isBlank(actual.getSecretKey())) {
+            actual.setSecretKey(getState().settings.getSecretKey());
+        }
+        return clientFactory.create(normalize(actual));
+    }
+
+    public void saveSettings(S3StorageSettings settings) {
+        S3StorageSettings normalized = normalize(settings.copy());
+        settingService.setObjectValue(SETTING_NAME_SETTINGS, normalized);
+        if (isNotBlank(settings.getSecretKey())) {
+            settingService.setPasswordValue(
+                SETTING_NAME_SECRET_KEY,
+                settings.getSecretKey()
+            );
+        }
+        settingService.setLastUpdateTime(SETTING_NAME_SETTINGS);
+        invalidate();
+    }
+
+    public void invalidate() {
+        synchronized (stateLock) {
+            state = null;
+        }
+    }
+
+    public static S3StorageSettings normalize(S3StorageSettings settings) {
+        settings.setEndpoint(trimToEmpty(settings.getEndpoint()));
+        settings.setRegion(trimToEmpty(settings.getRegion()));
+        settings.setBucket(trimToEmpty(settings.getBucket()));
+        settings.setAccessKey(trimToEmpty(settings.getAccessKey()));
+        settings.setPrefix(S3StorageObjectKeys.normalizePath(settings.getPrefix()));
+        settings.setPublicBaseUrl(trimToEmpty(settings.getPublicBaseUrl()));
+        settings.setPresignExpirySeconds(
+            S3StorageClient.normalizeExpirySeconds(settings.getPresignExpirySeconds())
+        );
+        return settings;
+    }
+
+    private State getState() {
+        long now = System.currentTimeMillis();
+        State current = state;
+        if (current != null && now - current.checkedAt < SETTINGS_REFRESH_PERIOD_MILLIS) {
+            return current;
+        }
+        synchronized (stateLock) {
+            current = state;
+            if (current != null && now - current.checkedAt < SETTINGS_REFRESH_PERIOD_MILLIS) {
+                return current;
+            }
+            long lastUpdatedTime = settingService.getLongValue(
+                SETTING_NAME_SETTINGS + LAST_UPDATE_TIME_SUFFIX
+            );
+            if (current != null && current.lastUpdatedTime == lastUpdatedTime) {
+                current.checkedAt = now;
+                return current;
+            }
+            State newState = new State(loadSettings(), lastUpdatedTime, now);
+            state = newState;
+            return newState;
+        }
+    }
+
+    private S3StorageSettings loadSettings() {
+        S3StorageSettings settings = settingService.getObjectValue(
+            SETTING_NAME_SETTINGS,
+            S3StorageSettings.class
+        );
+        if (settings == null) {
+            settings = new S3StorageSettings();
+        }
+        settings.setSecretKey(
+            settingService.getDecryptionValue(SETTING_NAME_SECRET_KEY)
+        );
+        return settings;
+    }
+
+    private static String trimToEmpty(String value) {
+        return value == null ? "" : value.trim();
+    }
+
+    private static final class State {
+        private final S3StorageSettings settings;
+        private final long lastUpdatedTime;
+        private volatile long checkedAt;
+        private volatile S3StorageClient client;
+
+        private State(
+            S3StorageSettings settings,
+            long lastUpdatedTime,
+            long checkedAt
+        ) {
+            this.settings = settings;
+            this.lastUpdatedTime = lastUpdatedTime;
+            this.checkedAt = checkedAt;
+        }
+    }
+}
