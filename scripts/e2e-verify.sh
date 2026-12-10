@@ -140,7 +140,7 @@ print(path[len(prefix):] if path.startswith(prefix) else "")
 ' "$1" "$BUCKET"
 }
 
-# Keeps the URL but replaces everything after X-Amz-Credential, so no signature is printed.
+# Keeps the URL path but hides the whole query string, so no credential or signature is printed.
 safe_url() {
     python3 -I -c '
 import re, sys
@@ -149,8 +149,8 @@ if "?" not in url:
     print(url)
 else:
     base, query = url.split("?", 1)
-    m = re.search(r"(?:^|&)(X-Amz-Credential=[^&]*)", query)
-    print(base + "?" + (m.group(1) + "&..." if m else "..."))
+    signed = "X-Amz-Signature=" in query
+    print(base + "?" + ("X-Amz-Signature=[redacted]&..." if signed else "..."))
 ' "$1"
 }
 
