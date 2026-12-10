@@ -320,11 +320,17 @@ public abstract class S3StorageMediaUpDownloader
             saveReplacedFileName(mediaId, replacedFileName);
             mediaObjectService.saveMediaObject(mediaId, newObject);
         } catch (RuntimeException e) {
-            mediaFiles.removeObjectsQuietly(storedFile.toMediaObject().getAllKeys());
+            mediaVisibilityService.removeObjectsOrTrack(
+                mediaId,
+                storedFile.toMediaObject().getAllKeys()
+            );
             throw e;
         }
         if (oldObject != null) {
-            mediaFiles.removeObjectsQuietly(oldObject.getObsoleteKeys(newObject));
+            mediaVisibilityService.removeObjectsOrTrack(
+                mediaId,
+                oldObject.getObsoleteKeys(newObject)
+            );
         }
         mediaVisibilityService.syncVisibilityQuietly(mediaId);
         return model;
@@ -342,7 +348,10 @@ public abstract class S3StorageMediaUpDownloader
         MediaModel model,
         S3StorageStoredMediaFile storedFile
     ) {
-        mediaFiles.removeObjectsQuietly(storedFile.toMediaObject().getAllKeys());
+        mediaVisibilityService.removeObjectsOrTrack(
+            model == null ? ZERO_LONG : model.getId(),
+            storedFile.toMediaObject().getAllKeys()
+        );
         if (model == null) {
             return;
         }
@@ -419,7 +428,9 @@ public abstract class S3StorageMediaUpDownloader
     }
 
     private String getKeyAfterSync(long mediaId, String requestedName) {
-        mediaVisibilityService.syncVisibilityQuietly(mediaId);
+        if (!mediaVisibilityService.syncVisibilityForRequest(mediaId)) {
+            return null;
+        }
         S3StorageMediaObject synced = mediaObjectService.getMediaObject(mediaId);
         return synced == null ? null : synced.getKeyByName(requestedName);
     }

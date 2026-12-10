@@ -16,13 +16,22 @@ import org.youngmonkeys.ezyplatform.service.MediaService;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 import static org.mockito.Matchers.any;
 import static org.mockito.Matchers.anyLong;
 import static org.mockito.Matchers.anyString;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -32,6 +41,7 @@ import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertThrows;
 import static org.testng.Assert.assertTrue;
+import static org.testng.Assert.fail;
 
 public class S3StorageMediaVisibilityServiceTest {
 
@@ -326,6 +336,187 @@ public class S3StorageMediaVisibilityServiceTest {
     @Test
     public void withMediaLockReturnsActionResultTest() {
         assertEquals(instance.withMediaLock(1L, () -> "done"), "done");
+    }
+
+    @Test
+    public void oldKeyRemovalFailureAfterMoveIsTrackedTest() {
+        S3StorageMediaObject current = new S3StorageMediaObject(PUBLIC_KEY);
+        S3StorageMediaObject moved = new S3StorageMediaObject(PRIVATE_KEY);
+        when(mediaObjectService.getMediaObject(1L)).thenReturn(current, current, moved);
+        mockMedia(false);
+        doThrow(new S3StorageException("s3 down")).when(client).removeObject(PUBLIC_KEY);
+
+        assertTrue(instance.syncVisibility(1L));
+
+        verify(mediaObjectService).saveMediaObject(1L, moved);
+        verify(pendingService).markStaleObjects(1L, Collections.singleton(PUBLIC_KEY));
+    }
+
+    @Test
+    public void removeObjectsOrTrackTracksOnlyFailedKeysTest() {
+        doThrow(new S3StorageException("s3 down")).when(client).removeObject("a");
+
+        instance.removeObjectsOrTrack(3L, Arrays.asList("a", "b"));
+
+        verify(client).removeObject("b");
+        verify(pendingService).markStaleObjects(3L, Collections.singleton("a"));
+    }
+
+    @Test
+    public void removeObjectsOrTrackSuccessIsNotTrackedTest() {
+        instance.removeObjectsOrTrack(3L, Arrays.asList("a", "b"));
+
+        verify(pendingService, never()).markStaleObjects(anyLong(), any());
+    }
+
+    @Test
+    public void tryWithMediaLockFailsFastWhenBusyTest() throws Exception {
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Thread holder = holdLock(1L, locked, release);
+        try {
+            long startedAt = System.nanoTime();
+            assertThrows(
+                S3StorageException.class,
+                () -> instance.tryWithMediaLock(1L, 50L, () -> "never")
+            );
+            assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt) < 1000L);
+            assertEquals(instance.tryWithMediaLock(2L, 50L, () -> "other"), "other");
+        } finally {
+            release.countDown();
+            holder.join(5000L);
+        }
+        assertEquals(instance.tryWithMediaLock(1L, 50L, () -> "done"), "done");
+        assertEquals(instance.getLockCount(), 0);
+    }
+
+    @Test
+    public void syncForRequestSucceedsTest() {
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            S3StorageMediaVisibilityService service = newInstance(executor, () -> 0L);
+            assertTrue(service.syncVisibilityForRequest(1L));
+            verify(pendingService, never()).markPending(anyLong());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    public void syncForRequestIsRateLimitedPerMediaTest() {
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        AtomicLong now = new AtomicLong(1000L);
+        try {
+            S3StorageMediaVisibilityService service = newInstance(executor, now::get);
+            assertTrue(service.syncVisibilityForRequest(1L));
+            assertFalse(service.syncVisibilityForRequest(1L));
+            assertTrue(service.syncVisibilityForRequest(2L));
+            now.addAndGet(30_000L);
+            assertTrue(service.syncVisibilityForRequest(1L));
+            verify(mediaObjectService, times(2)).getMediaObject(1L);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    public void syncForRequestGivesUpWhenMediaIsBusyTest() throws Exception {
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        S3StorageMediaVisibilityService service = newInstance(executor, () -> 0L);
+        Thread holder = holdLock(service, 1L, locked, release);
+        try {
+            long startedAt = System.nanoTime();
+            assertFalse(service.syncVisibilityForRequest(1L));
+            assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt) < 4000L);
+            verify(pendingService, atLeastOnce()).markPending(1L);
+            verify(mediaObjectService, never()).getMediaObject(1L);
+        } finally {
+            release.countDown();
+            holder.join(5000L);
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    public void syncForRequestDoesNotWaitForSlowS3Test() throws Exception {
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        CountDownLatch release = new CountDownLatch(1);
+        when(mediaObjectService.getMediaObject(1L)).thenAnswer(invocation -> {
+            release.await(10L, TimeUnit.SECONDS);
+            return null;
+        });
+        S3StorageMediaVisibilityService service = newInstance(executor, () -> 0L);
+        try {
+            long startedAt = System.nanoTime();
+            assertFalse(service.syncVisibilityForRequest(1L));
+            long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
+            assertTrue(elapsed >= 1900L && elapsed < 4000L, String.valueOf(elapsed));
+            verify(pendingService).markPending(1L);
+        } finally {
+            release.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    public void syncForRequestRejectedIsPendingTest() {
+        ExecutorService executor = mock(ExecutorService.class);
+        when(executor.submit(any(Callable.class)))
+            .thenThrow(new RejectedExecutionException("full"));
+        S3StorageMediaVisibilityService service = newInstance(executor, () -> 0L);
+
+        assertFalse(service.syncVisibilityForRequest(1L));
+        verify(pendingService).markPending(1L);
+
+        service.destroy();
+        verify(executor).shutdownNow();
+    }
+
+    private Thread holdLock(long mediaId, CountDownLatch locked, CountDownLatch release)
+        throws InterruptedException {
+        return holdLock(instance, mediaId, locked, release);
+    }
+
+    private static Thread holdLock(
+        S3StorageMediaVisibilityService service,
+        long mediaId,
+        CountDownLatch locked,
+        CountDownLatch release
+    ) throws InterruptedException {
+        Thread holder = new Thread(() -> service.withMediaLock(mediaId, () -> {
+            locked.countDown();
+            try {
+                release.await(10L, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return null;
+        }));
+        holder.start();
+        if (!locked.await(5L, TimeUnit.SECONDS)) {
+            fail("lock holder did not start");
+        }
+        return holder;
+    }
+
+    private S3StorageMediaVisibilityService newInstance(
+        ExecutorService executor,
+        LongSupplier clock
+    ) {
+        S3StorageSettingService settingService = mock(S3StorageSettingService.class);
+        when(settingService.getClient()).thenReturn(client);
+        return new S3StorageMediaVisibilityService(
+            settingService,
+            mediaObjectService,
+            mediaService,
+            mediaAccess,
+            pendingService,
+            () -> "v2",
+            clock,
+            executor
+        );
     }
 
     private S3StorageMediaVisibilityService newInstance(Supplier<String> versionSupplier) {

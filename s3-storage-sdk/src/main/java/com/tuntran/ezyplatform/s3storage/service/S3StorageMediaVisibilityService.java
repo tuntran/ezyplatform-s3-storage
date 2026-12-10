@@ -5,23 +5,42 @@ import com.tuntran.ezyplatform.s3storage.client.S3StorageException;
 import com.tuntran.ezyplatform.s3storage.media.S3StorageMediaFiles;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageMediaObject;
 import com.tuntran.ezyplatform.s3storage.util.S3StorageObjectKeys;
+import com.tvd12.ezyfox.util.EzyDestroyable;
 import com.tvd12.ezyfox.util.EzyLoggable;
 import org.youngmonkeys.ezyplatform.model.MediaModel;
 import org.youngmonkeys.ezyplatform.service.MediaService;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.MAX_VISIBILITY_SYNC_ROUNDS;
+import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.REQUEST_SYNC_INTERVAL_MILLIS;
+import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.REQUEST_SYNC_TIMEOUT_MILLIS;
 import static com.tuntran.ezyplatform.s3storage.util.S3StorageCacheControls.objectCacheControl;
 import static org.youngmonkeys.ezyplatform.util.MediaTypes.getMediaFolder;
 
-public class S3StorageMediaVisibilityService extends EzyLoggable {
+public class S3StorageMediaVisibilityService extends EzyLoggable implements EzyDestroyable {
 
-    public static final int LOCK_COUNT = 64;
+    public static final int REQUEST_SYNC_THREADS = 2;
+    public static final int REQUEST_SYNC_QUEUE_SIZE = 64;
+    public static final int MAX_REQUEST_SYNC_ENTRIES = 10000;
+    public static final String REQUEST_SYNC_THREAD_NAME = "s3-storage-request-sync";
 
     private final S3StorageSettingService s3StorageSettingService;
     private final S3StorageMediaObjectService mediaObjectService;
@@ -30,7 +49,10 @@ public class S3StorageMediaVisibilityService extends EzyLoggable {
     private final S3StorageMediaPendingService pendingService;
     private final S3StorageMediaFiles mediaFiles;
     private final Supplier<String> versionSupplier;
-    private final Object[] locks;
+    private final LongSupplier clock;
+    private final ConcurrentHashMap<Long, MediaLock> locks = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Long, Long> requestSyncTimes = new ConcurrentHashMap<>();
+    private final ExecutorService requestSyncExecutor;
 
     public S3StorageMediaVisibilityService(
         S3StorageSettingService s3StorageSettingService,
@@ -57,6 +79,28 @@ public class S3StorageMediaVisibilityService extends EzyLoggable {
         S3StorageMediaPendingService pendingService,
         Supplier<String> versionSupplier
     ) {
+        this(
+            s3StorageSettingService,
+            mediaObjectService,
+            mediaService,
+            mediaAccess,
+            pendingService,
+            versionSupplier,
+            System::currentTimeMillis,
+            newRequestSyncExecutor()
+        );
+    }
+
+    public S3StorageMediaVisibilityService(
+        S3StorageSettingService s3StorageSettingService,
+        S3StorageMediaObjectService mediaObjectService,
+        MediaService mediaService,
+        S3StorageMediaAccess mediaAccess,
+        S3StorageMediaPendingService pendingService,
+        Supplier<String> versionSupplier,
+        LongSupplier clock,
+        ExecutorService requestSyncExecutor
+    ) {
         this.s3StorageSettingService = s3StorageSettingService;
         this.mediaObjectService = mediaObjectService;
         this.mediaService = mediaService;
@@ -64,20 +108,123 @@ public class S3StorageMediaVisibilityService extends EzyLoggable {
         this.pendingService = pendingService;
         this.mediaFiles = new S3StorageMediaFiles(s3StorageSettingService::getClient);
         this.versionSupplier = versionSupplier;
-        this.locks = new Object[LOCK_COUNT];
-        for (int i = 0; i < LOCK_COUNT; ++i) {
-            locks[i] = new Object();
-        }
+        this.clock = clock;
+        this.requestSyncExecutor = requestSyncExecutor;
     }
 
     public <T> T withMediaLock(long mediaId, Supplier<T> action) {
-        synchronized (lockOf(mediaId)) {
+        MediaLock lock = acquireLock(mediaId);
+        lock.lock.lock();
+        try {
             return action.get();
+        } finally {
+            lock.lock.unlock();
+            releaseLock(mediaId);
         }
     }
 
+    public <T> T tryWithMediaLock(long mediaId, long timeoutMillis, Supplier<T> action) {
+        MediaLock lock = acquireLock(mediaId);
+        try {
+            if (!lock.lock.tryLock(timeoutMillis, TimeUnit.MILLISECONDS)) {
+                throw new S3StorageException("media: " + mediaId + " is busy");
+            }
+        } catch (InterruptedException e) {
+            releaseLock(mediaId);
+            Thread.currentThread().interrupt();
+            throw new S3StorageException("interrupted while waiting for media: " + mediaId, e);
+        } catch (RuntimeException e) {
+            releaseLock(mediaId);
+            throw e;
+        }
+        try {
+            return action.get();
+        } finally {
+            lock.lock.unlock();
+            releaseLock(mediaId);
+        }
+    }
+
+    public int getLockCount() {
+        return locks.size();
+    }
+
+    public boolean syncVisibilityForRequest(long mediaId) {
+        if (!claimRequestSync(mediaId)) {
+            return false;
+        }
+        Future<Boolean> future;
+        try {
+            future = requestSyncExecutor.submit(() -> syncWithinRequestBudget(mediaId));
+        } catch (RejectedExecutionException e) {
+            logger.warn("too many s3 moves for requests, media: {} will be retried", mediaId);
+            pendingService.markPending(mediaId);
+            return false;
+        }
+        try {
+            return future.get(REQUEST_SYNC_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            logger.warn("s3 move of media: {} did not finish in time, it will be retried", mediaId);
+            pendingService.markPending(mediaId);
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (ExecutionException e) {
+            logger.warn("s3 move of media: {} failed", mediaId, e.getCause());
+            pendingService.markPending(mediaId);
+            return false;
+        }
+    }
+
+    private boolean syncWithinRequestBudget(long mediaId) {
+        try {
+            return tryWithMediaLock(mediaId, REQUEST_SYNC_TIMEOUT_MILLIS, () -> {
+                syncVisibility(mediaId);
+                return Boolean.TRUE;
+            });
+        } catch (RuntimeException e) {
+            logger.error(
+                "can not move s3 objects of media: {} for a request, will retry",
+                mediaId,
+                e
+            );
+            pendingService.markPending(mediaId);
+            return false;
+        }
+    }
+
+    private boolean claimRequestSync(long mediaId) {
+        long now = clock.getAsLong();
+        boolean[] claimed = {false};
+        requestSyncTimes.compute(mediaId, (id, last) -> {
+            if (last == null || now - last >= REQUEST_SYNC_INTERVAL_MILLIS) {
+                claimed[0] = true;
+                return now;
+            }
+            return last;
+        });
+        if (requestSyncTimes.size() > MAX_REQUEST_SYNC_ENTRIES) {
+            requestSyncTimes.values().removeIf(it -> now - it >= REQUEST_SYNC_INTERVAL_MILLIS);
+        }
+        return claimed[0];
+    }
+
+    public void removeObjectsOrTrack(long mediaId, Collection<String> keys) {
+        Set<String> failedKeys = mediaFiles.removeObjectsAndGetFailedKeys(keys);
+        if (failedKeys.isEmpty()) {
+            return;
+        }
+        logger.error(
+            "can not remove s3 objects: {} of media: {}, will retry",
+            failedKeys,
+            mediaId
+        );
+        pendingService.markStaleObjects(mediaId, failedKeys);
+    }
+
     public boolean syncVisibility(long mediaId) {
-        synchronized (lockOf(mediaId)) {
+        return withMediaLock(mediaId, () -> {
             boolean moved = false;
             for (int round = 0; round < MAX_VISIBILITY_SYNC_ROUNDS; ++round) {
                 SyncResult result = syncOnce(mediaId);
@@ -90,7 +237,7 @@ public class S3StorageMediaVisibilityService extends EzyLoggable {
                 "s3 objects of media: " + mediaId + " still do not match its access after "
                     + MAX_VISIBILITY_SYNC_ROUNDS + " rounds"
             );
-        }
+        });
     }
 
     public boolean syncVisibilityQuietly(long mediaId) {
@@ -109,7 +256,7 @@ public class S3StorageMediaVisibilityService extends EzyLoggable {
     }
 
     public boolean deleteMediaObjects(long mediaId) {
-        synchronized (lockOf(mediaId)) {
+        return withMediaLock(mediaId, () -> {
             S3StorageMediaObject current = mediaObjectService.getMediaObject(mediaId);
             if (current == null) {
                 return true;
@@ -119,7 +266,7 @@ public class S3StorageMediaVisibilityService extends EzyLoggable {
             }
             mediaObjectService.deleteMediaObject(mediaId);
             return true;
-        }
+        });
     }
 
     public boolean deleteMediaObjectsQuietly(long mediaId) {
@@ -164,13 +311,7 @@ public class S3StorageMediaVisibilityService extends EzyLoggable {
         if (!copyAndSave(client, mediaId, current, moved, moves, publicMedia)) {
             return SyncResult.CHANGED;
         }
-        if (!mediaFiles.removeObjects(moves.keySet())) {
-            logger.error(
-                "moved s3 objects of media: {} but can not remove the old objects: {}",
-                mediaId,
-                moves.keySet()
-            );
-        }
+        removeObjectsOrTrack(mediaId, moves.keySet());
         logger.info(
             "moved s3 objects of media: {} to {}: {}",
             mediaId,
@@ -196,12 +337,12 @@ public class S3StorageMediaVisibilityService extends EzyLoggable {
                 copiedKeys.add(move.getValue());
             }
             if (isChangedConcurrently(mediaId, current)) {
-                mediaFiles.removeObjectsQuietly(copiedKeys);
+                removeObjectsOrTrack(mediaId, copiedKeys);
                 return false;
             }
             mediaObjectService.saveMediaObject(mediaId, moved);
         } catch (RuntimeException e) {
-            mediaFiles.removeObjectsQuietly(copiedKeys);
+            removeObjectsOrTrack(mediaId, copiedKeys);
             if (isChangedConcurrently(mediaId, current)) {
                 logger.info("s3 objects of media: {} changed concurrently", mediaId);
                 return false;
@@ -209,7 +350,7 @@ public class S3StorageMediaVisibilityService extends EzyLoggable {
             throw e;
         }
         if (isChangedConcurrently(mediaId, moved)) {
-            mediaFiles.removeObjectsQuietly(copiedKeys);
+            removeObjectsOrTrack(mediaId, copiedKeys);
             return false;
         }
         return true;
@@ -219,8 +360,43 @@ public class S3StorageMediaVisibilityService extends EzyLoggable {
         return !Objects.equals(mediaObjectService.getMediaObject(mediaId), expected);
     }
 
-    private Object lockOf(long mediaId) {
-        return locks[(int) Math.floorMod(mediaId, (long) LOCK_COUNT)];
+    @Override
+    public void destroy() {
+        requestSyncExecutor.shutdownNow();
+    }
+
+    private MediaLock acquireLock(long mediaId) {
+        return locks.compute(mediaId, (id, lock) -> {
+            MediaLock answer = lock == null ? new MediaLock() : lock;
+            ++answer.references;
+            return answer;
+        });
+    }
+
+    private void releaseLock(long mediaId) {
+        locks.computeIfPresent(mediaId, (id, lock) -> --lock.references == 0 ? null : lock);
+    }
+
+    private static ExecutorService newRequestSyncExecutor() {
+        ThreadPoolExecutor executor = new ThreadPoolExecutor(
+            REQUEST_SYNC_THREADS,
+            REQUEST_SYNC_THREADS,
+            60L,
+            TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(REQUEST_SYNC_QUEUE_SIZE),
+            runnable -> {
+                Thread thread = new Thread(runnable, REQUEST_SYNC_THREAD_NAME);
+                thread.setDaemon(true);
+                return thread;
+            }
+        );
+        executor.allowCoreThreadTimeOut(true);
+        return executor;
+    }
+
+    private static final class MediaLock {
+        private final ReentrantLock lock = new ReentrantLock();
+        private int references;
     }
 
     private enum SyncResult {

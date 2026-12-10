@@ -1,20 +1,30 @@
 package com.tuntran.ezyplatform.s3storage.admin.service;
 
+import com.tuntran.ezyplatform.s3storage.media.S3StorageMediaFiles;
+import com.tuntran.ezyplatform.s3storage.model.S3StoragePendingItem;
 import com.tvd12.ezyfox.bean.annotation.EzyAutoBind;
 import com.tvd12.ezyfox.bean.annotation.EzyPostInit;
 import com.tvd12.ezyfox.bean.annotation.EzySingleton;
+import com.tvd12.ezyfox.util.EzyDestroyable;
 import com.tvd12.ezyfox.util.EzyLoggable;
 import org.youngmonkeys.ezyplatform.admin.service.AdminMediaService;
 
+import java.util.Collections;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
+import static com.tvd12.ezyfox.io.EzyStrings.isBlank;
+
 @EzySingleton
-public class AdminS3StoragePendingRetryService extends EzyLoggable {
+public class AdminS3StoragePendingRetryService extends EzyLoggable implements EzyDestroyable {
 
     public static final int BATCH_SIZE = 100;
+    public static final int PAGE_SIZE = 100;
+    public static final int SCAN_LIMIT = 1000;
     public static final long RETRY_PERIOD_SECONDS = 60L;
     public static final String THREAD_NAME = "s3-storage-retry";
 
@@ -22,7 +32,10 @@ public class AdminS3StoragePendingRetryService extends EzyLoggable {
     private final AdminS3StorageMediaPendingService pendingService;
     private final AdminS3StorageMediaVisibilityService mediaVisibilityService;
     private final AdminMediaService mediaService;
+    private final S3StorageMediaFiles mediaFiles;
     private final ScheduledExecutorService scheduler;
+    private final Map<S3StoragePendingItem.Kind, Integer> cursors =
+        new EnumMap<>(S3StoragePendingItem.Kind.class);
 
     @EzyAutoBind
     public AdminS3StoragePendingRetryService(
@@ -51,6 +64,7 @@ public class AdminS3StoragePendingRetryService extends EzyLoggable {
         this.pendingService = pendingService;
         this.mediaVisibilityService = mediaVisibilityService;
         this.mediaService = mediaService;
+        this.mediaFiles = new S3StorageMediaFiles(s3StorageSettingService::getClient);
         this.scheduler = scheduler;
     }
 
@@ -65,23 +79,59 @@ public class AdminS3StoragePendingRetryService extends EzyLoggable {
         logger.info("s3 storage retries pending media work every {}s", RETRY_PERIOD_SECONDS);
     }
 
-    public int retryPending() {
+    @Override
+    public void destroy() {
+        scheduler.shutdownNow();
+    }
+
+    public synchronized int retryPending() {
         if (!s3StorageSettingService.getSettings().hasConnectionInfo()) {
             return 0;
         }
-        List<Long> mediaIds = pendingService.getPendingMediaIds(BATCH_SIZE);
+        long now = pendingService.now();
         int done = 0;
-        for (long mediaId : mediaIds) {
-            if (retry(mediaId)) {
-                ++done;
-            }
+        for (S3StoragePendingItem.Kind kind : S3StoragePendingItem.Kind.values()) {
+            done += retryDueItems(kind, now);
         }
-        if (!mediaIds.isEmpty()) {
-            logger.info(
-                "retried pending s3 work of {} media, {} done",
-                mediaIds.size(),
-                done
-            );
+        return done;
+    }
+
+    public int getCursor(S3StoragePendingItem.Kind kind) {
+        return cursors.getOrDefault(kind, 0);
+    }
+
+    private int retryDueItems(S3StoragePendingItem.Kind kind, long now) {
+        int offset = getCursor(kind);
+        int scanned = 0;
+        int processed = 0;
+        int done = 0;
+        while (processed < BATCH_SIZE && scanned < SCAN_LIMIT) {
+            List<S3StoragePendingItem> items = pendingService.getItems(kind, offset, PAGE_SIZE);
+            int index = 0;
+            for (; index < items.size() && processed < BATCH_SIZE; ++index) {
+                S3StoragePendingItem item = items.get(index);
+                if (item.getNextAttemptAt() > now) {
+                    continue;
+                }
+                ++processed;
+                if (retry(item)) {
+                    ++done;
+                }
+            }
+            scanned += index;
+            if (index < items.size()) {
+                offset += index;
+                break;
+            }
+            if (items.size() < PAGE_SIZE) {
+                offset = 0;
+                break;
+            }
+            offset += items.size();
+        }
+        cursors.put(kind, offset);
+        if (processed > 0) {
+            logger.info("retried {} pending s3 {} items, {} done", processed, kind, done);
         }
         return done;
     }
@@ -94,26 +144,67 @@ public class AdminS3StoragePendingRetryService extends EzyLoggable {
         }
     }
 
-    private boolean retry(long mediaId) {
-        long startedAt = pendingService.now();
+    private boolean retry(S3StoragePendingItem item) {
+        String error;
         try {
-            boolean done = mediaVisibilityService.withMediaLock(mediaId, () -> {
-                if (mediaService.getMediaById(mediaId) == null) {
-                    return mediaVisibilityService.deleteMediaObjects(mediaId);
-                }
-                mediaVisibilityService.syncVisibility(mediaId);
-                return Boolean.TRUE;
-            });
-            if (done) {
-                pendingService.removePendingMarkedBefore(mediaId, startedAt);
-            } else {
-                logger.error("s3 objects of media: {} are still not removed", mediaId);
+            if (item.getKind() == S3StoragePendingItem.Kind.MEDIA
+                ? retryMedia(item)
+                : retryStaleObject(item)
+            ) {
+                return true;
             }
-            return done;
+            error = "objects are still not removed";
         } catch (RuntimeException e) {
-            logger.error("retry of s3 work of media: {} failed: {}", mediaId, e.toString());
+            error = e.toString();
+        }
+        try {
+            long delay = pendingService.recordFailure(item);
+            logger.error(
+                "retry {} of s3 {} work of media: {} failed, next retry in {}s: {}",
+                item.getAttempts() + 1,
+                item.getKind(),
+                item.getMediaId(),
+                delay / 1000,
+                error
+            );
+        } catch (RuntimeException e) {
+            logger.error("can not record s3 retry failure of media: {}", item.getMediaId(), e);
+        }
+        return false;
+    }
+
+    private boolean retryMedia(S3StoragePendingItem item) {
+        long mediaId = item.getMediaId();
+        return mediaVisibilityService.withMediaLock(mediaId, () -> {
+            if (!processMedia(mediaId)) {
+                return Boolean.FALSE;
+            }
+            pendingService.remove(item);
+            if (!processMedia(mediaId)) {
+                pendingService.markPending(mediaId);
+                return Boolean.FALSE;
+            }
+            return Boolean.TRUE;
+        });
+    }
+
+    private boolean processMedia(long mediaId) {
+        if (mediaService.getMediaById(mediaId) == null) {
+            return mediaVisibilityService.deleteMediaObjects(mediaId);
+        }
+        mediaVisibilityService.syncVisibility(mediaId);
+        return true;
+    }
+
+    private boolean retryStaleObject(S3StoragePendingItem item) {
+        String objectKey = item.getObjectKey();
+        if (!isBlank(objectKey)
+            && !mediaFiles.removeObjects(Collections.singleton(objectKey))
+        ) {
             return false;
         }
+        pendingService.remove(item);
+        return true;
     }
 
     private static ScheduledExecutorService newScheduler() {

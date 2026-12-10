@@ -19,8 +19,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.TEMP_FOLDER_NAME;
@@ -223,21 +225,28 @@ public class S3StorageMediaFiles extends EzyLoggable {
     }
 
     public boolean removeObjects(Collection<String> keys) {
+        return removeObjectsAndGetFailedKeys(keys).isEmpty();
+    }
+
+    public Set<String> removeObjectsAndGetFailedKeys(Collection<String> keys) {
+        Set<String> failedKeys = new LinkedHashSet<>();
         if (keys.isEmpty()) {
-            return true;
+            return failedKeys;
         }
         S3StorageClient client;
         try {
             client = clientSupplier.get();
         } catch (RuntimeException e) {
             logger.warn("can not remove s3 objects: {}", keys, e);
-            return false;
+            failedKeys.addAll(keys);
+            return failedKeys;
         }
-        boolean answer = true;
         for (String key : keys) {
-            answer &= removeObjectQuietly(client, key);
+            if (!removeObjectQuietly(client, key)) {
+                failedKeys.add(key);
+            }
         }
-        return answer;
+        return failedKeys;
     }
 
     private boolean removeObjectQuietly(S3StorageClient client, String key) {

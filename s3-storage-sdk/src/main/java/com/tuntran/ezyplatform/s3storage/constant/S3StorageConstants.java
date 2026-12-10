@@ -20,6 +20,12 @@ public final class S3StorageConstants {
     public static final String META_KEY_OBJECT_KEY = "s3_storage_object_key";
     public static final String DATA_TYPE_PENDING_MEDIA = "s3_storage_pending_media";
     public static final String UNIQUE_KEY_PENDING = "s3_storage_pending";
+    public static final String DATA_TYPE_STALE_OBJECT = "s3_storage_stale_object";
+    public static final String UNIQUE_KEY_STALE_OBJECT_PREFIX = "o";
+    public static final long MIN_RETRY_DELAY_MILLIS = 60 * 1000L;
+    public static final long MAX_RETRY_DELAY_MILLIS = 60 * 60 * 1000L;
+    public static final long REQUEST_SYNC_TIMEOUT_MILLIS = 2000L;
+    public static final long REQUEST_SYNC_INTERVAL_MILLIS = 30 * 1000L;
     public static final int MAX_VISIBILITY_SYNC_ROUNDS = 4;
     public static final long RETIRED_CLIENT_CLOSE_DELAY_MILLIS = 10 * 60 * 1000L;
     public static final int MAX_OBJECT_KEY_LENGTH = 300;

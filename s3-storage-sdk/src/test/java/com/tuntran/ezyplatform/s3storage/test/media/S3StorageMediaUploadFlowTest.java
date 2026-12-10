@@ -47,13 +47,16 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.function.Supplier;
 
 import static org.mockito.Matchers.any;
+import static org.mockito.Matchers.anyCollection;
 import static org.mockito.Matchers.anyLong;
 import static org.mockito.Matchers.anyString;
 import static org.mockito.Matchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -109,6 +112,12 @@ public class S3StorageMediaUploadFlowTest {
         when(mediaVisibilityService.withMediaLock(anyLong(), Matchers.<Supplier<Object>>any()))
             .thenAnswer(invocation -> ((Supplier<Object>) invocation.getArguments()[1]).get());
         when(mediaVisibilityService.syncVisibilityQuietly(anyLong())).thenReturn(true);
+        doAnswer(invocation -> {
+            for (Object key : (Collection<Object>) invocation.getArguments()[1]) {
+                client.removeObject((String) key);
+            }
+            return null;
+        }).when(mediaVisibilityService).removeObjectsOrTrack(anyLong(), anyCollection());
         mediaAccess = mock(S3StorageMediaAccess.class);
         settingService = mock(SettingService.class);
         when(settingService.getMaxUploadFileSize()).thenReturn(MAX_UPLOAD_SIZE);
@@ -254,6 +263,8 @@ public class S3StorageMediaUploadFlowTest {
 
         String key = verifyStoredKey("application/pdf", PUBLIC_CACHE);
         verify(client).removeObject(key);
+        verify(mediaVisibilityService)
+            .removeObjectsOrTrack(10L, Collections.singleton(key));
         verify(mediaService).removeMediaPermanently(10L);
         verify(mediaVisibilityService, never()).syncVisibilityQuietly(anyLong());
         verify(eventHandlerManager, never()).handleEvent(any());
@@ -348,6 +359,8 @@ public class S3StorageMediaUploadFlowTest {
         verify(mediaObjectService).saveMediaObject(5L, new S3StorageMediaObject(key));
         verify(mediaService, never()).saveMediaReplacedFileNameIfNotExists(anyLong(), anyString());
         verify(client).removeObject(OLD_KEY);
+        verify(mediaVisibilityService)
+            .removeObjectsOrTrack(5L, Collections.singleton(OLD_KEY));
         verify(mediaVisibilityService).withMediaLock(eq(5L), Matchers.<Supplier<Object>>any());
         verify(mediaVisibilityService).syncVisibilityQuietly(5L);
         MediaReplacedEvent event = captureEvent(MediaReplacedEvent.class);

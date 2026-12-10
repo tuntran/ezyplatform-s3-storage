@@ -4,7 +4,9 @@ import com.tuntran.ezyplatform.s3storage.admin.service.AdminS3StorageMediaPendin
 import com.tuntran.ezyplatform.s3storage.admin.service.AdminS3StorageMediaVisibilityService;
 import com.tuntran.ezyplatform.s3storage.admin.service.AdminS3StoragePendingRetryService;
 import com.tuntran.ezyplatform.s3storage.admin.service.AdminS3StorageSettingService;
+import com.tuntran.ezyplatform.s3storage.client.S3StorageClient;
 import com.tuntran.ezyplatform.s3storage.client.S3StorageException;
+import com.tuntran.ezyplatform.s3storage.model.S3StoragePendingItem;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageSettings;
 import org.mockito.Matchers;
 import org.testng.annotations.BeforeMethod;
@@ -12,28 +14,37 @@ import org.testng.annotations.Test;
 import org.youngmonkeys.ezyplatform.admin.service.AdminMediaService;
 import org.youngmonkeys.ezyplatform.model.MediaModel;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
+import static com.tuntran.ezyplatform.s3storage.model.S3StoragePendingItem.Kind.MEDIA;
+import static com.tuntran.ezyplatform.s3storage.model.S3StoragePendingItem.Kind.STALE_OBJECT;
 import static org.mockito.Matchers.any;
 import static org.mockito.Matchers.anyInt;
 import static org.mockito.Matchers.anyLong;
 import static org.mockito.Matchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.testng.Assert.assertEquals;
 
 public class AdminS3StoragePendingRetryServiceTest {
 
+    private static final long NOW = 5_000_000L;
+
     private AdminS3StorageSettingService s3StorageSettingService;
     private AdminS3StorageMediaPendingService pendingService;
     private AdminS3StorageMediaVisibilityService mediaVisibilityService;
     private AdminMediaService mediaService;
+    private S3StorageClient client;
     private ScheduledExecutorService scheduler;
     private AdminS3StoragePendingRetryService instance;
 
@@ -47,8 +58,13 @@ public class AdminS3StoragePendingRetryServiceTest {
         settings.setAccessKey("access");
         settings.setSecretKey("secret");
         when(s3StorageSettingService.getSettings()).thenReturn(settings);
+        client = mock(S3StorageClient.class);
+        when(s3StorageSettingService.getClient()).thenReturn(client);
         pendingService = mock(AdminS3StorageMediaPendingService.class);
-        when(pendingService.now()).thenReturn(5000L);
+        when(pendingService.now()).thenReturn(NOW);
+        when(pendingService.getItems(any(S3StoragePendingItem.Kind.class), anyInt(), anyInt()))
+            .thenReturn(Collections.emptyList());
+        when(pendingService.recordFailure(any(S3StoragePendingItem.class))).thenReturn(60_000L);
         mediaVisibilityService = mock(AdminS3StorageMediaVisibilityService.class);
         when(mediaVisibilityService.withMediaLock(anyLong(), Matchers.<Supplier<Object>>any()))
             .thenAnswer(invocation -> ((Supplier<Object>) invocation.getArguments()[1]).get());
@@ -76,58 +92,188 @@ public class AdminS3StoragePendingRetryServiceTest {
     }
 
     @Test
+    public void destroyStopsSchedulerTest() {
+        instance.destroy();
+
+        verify(scheduler).shutdownNow();
+    }
+
+    @Test
     public void incompleteSettingsSkipRetryTest() {
         when(s3StorageSettingService.getSettings()).thenReturn(new S3StorageSettings());
 
         assertEquals(instance.retryPending(), 0);
-
-        verify(pendingService, never()).getPendingMediaIds(anyInt());
+        verify(pendingService, never())
+            .getItems(any(S3StoragePendingItem.Kind.class), anyInt(), anyInt());
     }
 
     @Test
-    public void existingMediaIsSyncedAndClearedTest() {
-        when(pendingService.getPendingMediaIds(100)).thenReturn(Collections.singletonList(7L));
+    public void syncedMediaRowIsRemovedTest() {
+        S3StoragePendingItem item = mediaItem(1L, 7L, 0, NOW);
+        stubItems(MEDIA, 0, item);
         when(mediaService.getMediaById(7L)).thenReturn(MediaModel.builder().id(7L).build());
 
         assertEquals(instance.retryPending(), 1);
-
-        verify(mediaVisibilityService).syncVisibility(7L);
-        verify(mediaVisibilityService, never()).deleteMediaObjects(anyLong());
-        verify(pendingService).removePendingMarkedBefore(7L, 5000L);
+        verify(mediaVisibilityService, times(2)).syncVisibility(7L);
+        verify(pendingService).remove(item);
+        verify(pendingService, never()).markPending(anyLong());
+        verify(pendingService, never()).recordFailure(any(S3StoragePendingItem.class));
     }
 
     @Test
-    public void deletedMediaObjectsAreRemovedAndClearedTest() {
-        when(pendingService.getPendingMediaIds(100)).thenReturn(Collections.singletonList(8L));
+    public void workChangedAfterRemovalIsMarkedAgainTest() {
+        S3StoragePendingItem item = mediaItem(1L, 7L, 0, NOW);
+        stubItems(MEDIA, 0, item);
+        when(mediaService.getMediaById(7L)).thenReturn(MediaModel.builder().id(7L).build());
+        when(mediaVisibilityService.syncVisibility(7L))
+            .thenReturn(true)
+            .thenThrow(new S3StorageException("s3 down"));
+
+        assertEquals(instance.retryPending(), 0);
+        verify(pendingService).remove(item);
+        verify(pendingService).recordFailure(item);
+    }
+
+    @Test
+    public void removedMediaObjectsAreDeletedTest() {
+        S3StoragePendingItem item = mediaItem(1L, 8L, 0, NOW);
+        stubItems(MEDIA, 0, item);
         when(mediaVisibilityService.deleteMediaObjects(8L)).thenReturn(true);
 
         assertEquals(instance.retryPending(), 1);
-
-        verify(mediaVisibilityService).deleteMediaObjects(8L);
-        verify(mediaVisibilityService, never()).syncVisibility(anyLong());
-        verify(pendingService).removePendingMarkedBefore(8L, 5000L);
+        verify(pendingService).remove(item);
     }
 
     @Test
-    public void failedDeleteStaysPendingTest() {
-        when(pendingService.getPendingMediaIds(100)).thenReturn(Collections.singletonList(8L));
+    public void failedDeleteRecordsBackoffAndKeepsRowTest() {
+        S3StoragePendingItem item = mediaItem(1L, 8L, 2, NOW);
+        stubItems(MEDIA, 0, item);
         when(mediaVisibilityService.deleteMediaObjects(8L)).thenReturn(false);
 
         assertEquals(instance.retryPending(), 0);
-
-        verify(pendingService, never()).removePendingMarkedBefore(anyLong(), anyLong());
+        verify(pendingService, never()).remove(any(S3StoragePendingItem.class));
+        verify(pendingService).recordFailure(item);
     }
 
     @Test
-    public void failedSyncStaysPendingAndOthersContinueTest() {
-        when(pendingService.getPendingMediaIds(100)).thenReturn(Arrays.asList(7L, 9L));
+    public void failedSyncRecordsBackoffTest() {
+        S3StoragePendingItem item = mediaItem(1L, 7L, 0, NOW);
+        stubItems(MEDIA, 0, item);
         when(mediaService.getMediaById(7L)).thenReturn(MediaModel.builder().id(7L).build());
-        when(mediaService.getMediaById(9L)).thenReturn(MediaModel.builder().id(9L).build());
-        when(mediaVisibilityService.syncVisibility(7L)).thenThrow(new S3StorageException("down"));
+        when(mediaVisibilityService.syncVisibility(7L))
+            .thenThrow(new S3StorageException("s3 down"));
+
+        assertEquals(instance.retryPending(), 0);
+        verify(pendingService, never()).remove(any(S3StoragePendingItem.class));
+        verify(pendingService).recordFailure(item);
+    }
+
+    @Test
+    public void recordFailureErrorDoesNotStopOtherRowsTest() {
+        S3StoragePendingItem failing = mediaItem(1L, 7L, 0, NOW);
+        S3StoragePendingItem healthy = mediaItem(2L, 9L, 0, NOW);
+        stubItems(MEDIA, 0, failing, healthy);
+        when(mediaService.getMediaById(7L)).thenReturn(MediaModel.builder().id(7L).build());
+        when(mediaVisibilityService.syncVisibility(7L))
+            .thenThrow(new S3StorageException("s3 down"));
+        when(pendingService.recordFailure(failing)).thenThrow(new IllegalStateException("db"));
+        when(mediaVisibilityService.deleteMediaObjects(9L)).thenReturn(true);
 
         assertEquals(instance.retryPending(), 1);
+        verify(pendingService).remove(healthy);
+    }
 
-        verify(pendingService, never()).removePendingMarkedBefore(eq(7L), anyLong());
-        verify(pendingService).removePendingMarkedBefore(9L, 5000L);
+    @Test
+    public void rowsNotDueAreSkippedTest() {
+        S3StoragePendingItem waiting = mediaItem(1L, 7L, 3, NOW + 1);
+        S3StoragePendingItem due = mediaItem(2L, 9L, 0, NOW);
+        stubItems(MEDIA, 0, waiting, due);
+        when(mediaVisibilityService.deleteMediaObjects(9L)).thenReturn(true);
+
+        assertEquals(instance.retryPending(), 1);
+        verify(mediaVisibilityService, never()).deleteMediaObjects(7L);
+        verify(mediaService, never()).getMediaById(7L);
+        verify(pendingService, never()).recordFailure(any(S3StoragePendingItem.class));
+        assertEquals(instance.getCursor(MEDIA), 0);
+    }
+
+    @Test
+    public void cursorRotatesPastFailingRowsTest() {
+        int total = AdminS3StoragePendingRetryService.BATCH_SIZE + 50;
+        List<S3StoragePendingItem> items = new ArrayList<>();
+        for (int i = 0; i < total; ++i) {
+            items.add(mediaItem(i, 1000L + i, 0, NOW));
+        }
+        int pageSize = AdminS3StoragePendingRetryService.PAGE_SIZE;
+        when(pendingService.getItems(eq(MEDIA), anyInt(), eq(pageSize)))
+            .thenAnswer(invocation -> {
+                int offset = (Integer) invocation.getArguments()[1];
+                return new ArrayList<>(
+                    items.subList(Math.min(offset, total), Math.min(offset + pageSize, total))
+                );
+            });
+        when(mediaVisibilityService.deleteMediaObjects(anyLong())).thenReturn(false);
+
+        assertEquals(instance.retryPending(), 0);
+        assertEquals(instance.getCursor(MEDIA), AdminS3StoragePendingRetryService.BATCH_SIZE);
+        verify(mediaVisibilityService).deleteMediaObjects(1000L);
+        verify(mediaVisibilityService, never()).deleteMediaObjects(1000L + total - 1);
+
+        assertEquals(instance.retryPending(), 0);
+        verify(mediaVisibilityService).deleteMediaObjects(1000L + total - 1);
+        assertEquals(instance.getCursor(MEDIA), 0);
+    }
+
+    @Test
+    public void staleObjectIsRemovedTest() {
+        S3StoragePendingItem item = staleItem(3L, "p/public/a/v/x.png", 0);
+        stubItems(STALE_OBJECT, 0, item);
+
+        assertEquals(instance.retryPending(), 1);
+        verify(client).removeObject("p/public/a/v/x.png");
+        verify(pendingService).remove(item);
+    }
+
+    @Test
+    public void staleObjectRemoveFailureBacksOffTest() {
+        S3StoragePendingItem item = staleItem(3L, "p/public/a/v/x.png", 1);
+        stubItems(STALE_OBJECT, 0, item);
+        doThrow(new S3StorageException("s3 down")).when(client).removeObject("p/public/a/v/x.png");
+
+        assertEquals(instance.retryPending(), 0);
+        verify(pendingService, never()).remove(any(S3StoragePendingItem.class));
+        verify(pendingService).recordFailure(item);
+    }
+
+    @Test
+    public void blankStaleObjectRowIsDroppedTest() {
+        S3StoragePendingItem item = staleItem(3L, "", 0);
+        stubItems(STALE_OBJECT, 0, item);
+
+        assertEquals(instance.retryPending(), 1);
+        verify(client, never()).removeObject(any(String.class));
+        verify(pendingService).remove(item);
+    }
+
+    private void stubItems(
+        S3StoragePendingItem.Kind kind,
+        int offset,
+        S3StoragePendingItem... items
+    ) {
+        when(pendingService.getItems(kind, offset, AdminS3StoragePendingRetryService.PAGE_SIZE))
+            .thenReturn(Arrays.asList(items));
+    }
+
+    private static S3StoragePendingItem mediaItem(
+        long id,
+        long mediaId,
+        int attempts,
+        long nextAttemptAt
+    ) {
+        return new S3StoragePendingItem(id, MEDIA, mediaId, null, attempts, nextAttemptAt);
+    }
+
+    private static S3StoragePendingItem staleItem(long id, String key, int attempts) {
+        return new S3StoragePendingItem(id, STALE_OBJECT, 7L, key, attempts, NOW);
     }
 }

@@ -79,6 +79,7 @@ public class S3StorageMediaUpDownloaderTest {
         when(s3StorageSettingService.getClient()).thenReturn(client);
         mediaObjectService = mock(S3StorageMediaObjectService.class);
         mediaVisibilityService = mock(S3StorageMediaVisibilityService.class);
+        when(mediaVisibilityService.syncVisibilityForRequest(anyLong())).thenReturn(true);
         mediaAccess = mock(S3StorageMediaAccess.class);
         settingService = mock(SettingService.class);
         mediaService = mock(MediaService.class);
@@ -169,7 +170,7 @@ public class S3StorageMediaUpDownloaderTest {
 
         instance.download(newDownloadArguments(newMedia(13L, true), "a.png"));
 
-        verify(mediaVisibilityService).syncVisibilityQuietly(13L);
+        verify(mediaVisibilityService).syncVisibilityForRequest(13L);
         verify(client).presignedGetUrl(PRIVATE_KEY);
         verify(client, never()).presignedGetUrl(PUBLIC_KEY);
         verify(client, never()).publicUrl(anyString());
@@ -185,11 +186,27 @@ public class S3StorageMediaUpDownloaderTest {
             () -> instance.download(newDownloadArguments(newMedia(14L, true), "a.png"))
         );
 
-        verify(mediaVisibilityService).syncVisibilityQuietly(14L);
+        verify(mediaVisibilityService).syncVisibilityForRequest(14L);
         verify(client, never()).presignedGetUrl(anyString());
         verify(client, never()).publicUrl(anyString());
         verify(response, never()).setStatus(302);
         verify(eventHandlerManager, never()).handleEvent(any(MediaDownloadEvent.class));
+    }
+
+    @Test
+    public void downloadRestrictedMediaIsNotFoundWhenSyncCanNotFinishTest() {
+        mockMediaObject(17L, new S3StorageMediaObject(PUBLIC_KEY));
+        when(mediaVisibilityService.syncVisibilityForRequest(17L)).thenReturn(false);
+
+        assertThrows(
+            MediaNotFoundException.class,
+            () -> instance.download(newDownloadArguments(newMedia(17L, true), "a.png"))
+        );
+
+        verify(mediaObjectService).getMediaObject(17L);
+        verify(client, never()).presignedGetUrl(anyString());
+        verify(client, never()).publicUrl(anyString());
+        verify(response, never()).setStatus(302);
     }
 
     @Test
@@ -201,7 +218,7 @@ public class S3StorageMediaUpDownloaderTest {
             () -> instance.download(newDownloadArguments(newMedia(15L, false), "a.png"))
         );
 
-        verify(mediaVisibilityService).syncVisibilityQuietly(15L);
+        verify(mediaVisibilityService).syncVisibilityForRequest(15L);
         verify(client, never()).presignedGetUrl(anyString());
     }
 
