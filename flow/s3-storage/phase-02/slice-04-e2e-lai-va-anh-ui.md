@@ -2,7 +2,7 @@
 kind: slice
 id: s3-storage.p02.s04
 title: Chạy lại e2e, review vòng 4, cập nhật ảnh UI
-status: todo
+status: blocked
 depends_on: [s3-storage.p02.s01]
 related: []      # liên quan, không chặn
 tags: []
@@ -18,7 +18,7 @@ Sau khi sửa vòng 3: deploy lên bản test, chạy lại e2e, review độc l
 - `scripts/e2e-verify.sh` toàn PASS; review vòng 4 (subagent mới, context tách riêng) không còn lỗi; ảnh cho thẻ "Thử lại nền" và cảnh báo `PRIVATE_EXPOSED` trong `docs/screenshots/e2e/` (vi và en).
 
 ## Đã làm
-- Chưa.
+- Chưa chụp ảnh mới. Bị chặn: Chrome DevTools MCP chưa kết nối được nên không điều khiển trình duyệt để chụp ảnh thẻ "Thử lại nền" và cảnh báo `PRIVATE_EXPOSED`. Sẽ làm sau; PR #6 ghi rõ "sẽ bổ sung".
 
 ## Còn thiếu / rủi ro
 - Deploy: `bash /tmp/s3skill/pkg/scripts/ezydev.sh export --dir /private/tmp/ezy-s3-test --dev-dir /private/tmp/ezy-s3-test/dev` rồi khởi động lại headless (xem task.md).

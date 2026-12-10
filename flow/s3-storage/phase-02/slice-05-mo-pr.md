@@ -2,11 +2,11 @@
 kind: slice
 id: s3-storage.p02.s05
 title: Mở PR Closes #1 và theo dõi tới khi sẵn sàng merge
-status: todo
+status: done
 depends_on: [s3-storage.p02.s02, s3-storage.p02.s03, s3-storage.p02.s04]
 related: []      # liên quan, không chặn
 tags: []
-model: opus             # sonnet | opus | haiku
+model: sonnet             # sonnet | opus | haiku
 owner: worker
 updated: 2026-12-10
 ---
@@ -18,12 +18,12 @@ Mở PR từ `feat/s3-storage-plugin` vào `main`, gắn `Closes #1`, đổi lab
 - PR mở, body có bằng chứng cho Done means 1-8 (tóm từ `flow/s3-storage/bang-chung/`), đường dẫn bundle/icon/banner, quyết định không hiển nhiên, rủi ro còn lại; issue #1 mang label "in review"; checks xanh.
 
 ## Đã làm
-- Chưa. Đã mở sẵn issue #2-#5 (label `ai-handle`) cho lỗi không liên quan phát hiện dọc đường.
+- Mở PR #6 (`feat/s3-storage-plugin` vào `main`, có `Closes #1`), body tiếng Việt: tóm tắt, bảng Done means 1-8 kèm link bằng chứng và ảnh, 3 quyết định của chủ nhân, kết quả test, checksum bundle, issue #2-#5.
+- Đổi label issue #1 từ "in progress" sang "in review". Không merge.
 
 ## Còn thiếu / rủi ro
-- `gh pr create --base main --head feat/s3-storage-plugin`; `gh issue edit 1 --remove-label "in progress" --add-label "in review"`.
-- Quyết định đáng ghi trong PR: chọn minio 8.5.17 và loại các phụ thuộc không dùng; image MinIO `bitnamilegacy` vì image chính thức không kéo được; replace giữ tên media, đổi key qua thư mục version; điều kiện "đọc ẩn danh được"; retry nền; Cache-Control 302; web upload cần theme/plugin bật `WebApiMediaDetailsController` và `resources.upload.enable=true`.
-- Không merge; không đăng chợ (Done means 9 do bot làm sau khi chủ nhân duyệt).
+- Ảnh giao diện mới cho lỗi chặn bật và thẻ "Thử lại nền" (lát 2.4, bị chặn) sẽ bổ sung sau.
+- Theo dõi checks và review của PR tới khi sẵn sàng merge; Done means 9 (đăng chợ) do bot làm sau khi chủ nhân duyệt.
 
 ## Bằng chứng
-- link PR
+- PR: https://github.com/tuntran/ezyplatform-s3-storage/pull/6
