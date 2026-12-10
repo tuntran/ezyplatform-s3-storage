@@ -40,6 +40,7 @@ import java.util.UUID;
 
 import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.DEFAULT_PRESIGN_EXPIRY_SECONDS;
 import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.MAX_PRESIGN_EXPIRY_SECONDS;
+import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.MIN_PRESIGN_EXPIRY_SECONDS;
 import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.PROBE_OBJECT_NAME_PREFIX;
 import static com.tvd12.ezyfox.io.EzyStrings.isBlank;
 
@@ -324,7 +325,10 @@ public class S3StorageClient extends EzyLoggable implements AutoCloseable {
         if (expirySeconds <= 0) {
             return DEFAULT_PRESIGN_EXPIRY_SECONDS;
         }
-        return Math.min(expirySeconds, MAX_PRESIGN_EXPIRY_SECONDS);
+        return Math.max(
+            MIN_PRESIGN_EXPIRY_SECONDS,
+            Math.min(expirySeconds, MAX_PRESIGN_EXPIRY_SECONDS)
+        );
     }
 
     private byte[] anonymousGet(String url) {

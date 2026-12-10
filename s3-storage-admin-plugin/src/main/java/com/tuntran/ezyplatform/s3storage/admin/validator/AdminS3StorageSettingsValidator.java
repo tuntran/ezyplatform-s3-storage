@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.MAX_PRESIGN_EXPIRY_SECONDS;
+import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.MIN_PRESIGN_EXPIRY_SECONDS;
 import static com.tvd12.ezyfox.io.EzyStrings.isBlank;
 
 @EzySingleton
@@ -33,7 +34,6 @@ public class AdminS3StorageSettingsValidator {
     public static final int MAX_ACCESS_KEY_LENGTH = 256;
     public static final int MAX_SECRET_KEY_LENGTH = 512;
     public static final int MAX_PREFIX_LENGTH = 200;
-    public static final int MIN_PRESIGN_EXPIRY_SECONDS = 1;
 
     private static final Pattern REGION_PATTERN = Pattern.compile("[A-Za-z0-9_-]+");
     private static final Pattern BUCKET_PATTERN = Pattern.compile("[a-z0-9][a-z0-9.-]*[a-z0-9]");

@@ -180,7 +180,8 @@
                     </label>
                     <div class="col-md-3">
                         <input type="number" name="presignExpirySeconds" id="s3PresignExpirySeconds"
-                               class="form-control" min="1" step="1"
+                               class="form-control" step="1"
+                               th:min="${minPresignExpirySeconds}"
                                th:max="${maxPresignExpirySeconds}"
                                th:value="${settings.presignExpirySeconds}">
                     </div>

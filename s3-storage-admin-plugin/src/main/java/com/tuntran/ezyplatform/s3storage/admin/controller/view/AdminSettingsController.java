@@ -9,6 +9,7 @@ import com.tvd12.ezyhttp.server.core.view.View;
 import lombok.AllArgsConstructor;
 
 import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.MAX_PRESIGN_EXPIRY_SECONDS;
+import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.MIN_PRESIGN_EXPIRY_SECONDS;
 
 @Controller
 @Authenticated
@@ -23,6 +24,7 @@ public class AdminSettingsController {
         return View.builder()
             .template("s3-storage/settings")
             .addVariable("settings", settingControllerService.getSettings())
+            .addVariable("minPresignExpirySeconds", MIN_PRESIGN_EXPIRY_SECONDS)
             .addVariable("maxPresignExpirySeconds", MAX_PRESIGN_EXPIRY_SECONDS)
             .build();
     }

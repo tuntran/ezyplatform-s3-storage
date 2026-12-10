@@ -61,6 +61,8 @@ public class S3StorageClientFactoryTest {
         assertEquals(S3StorageClient.normalizeExpirySeconds(0), 3600);
         assertEquals(S3StorageClient.normalizeExpirySeconds(-5), 3600);
         assertEquals(S3StorageClient.normalizeExpirySeconds(60), 60);
+        assertEquals(S3StorageClient.normalizeExpirySeconds(1), 60);
+        assertEquals(S3StorageClient.normalizeExpirySeconds(59), 60);
         assertEquals(S3StorageClient.normalizeExpirySeconds(999999999), 604800);
     }
 

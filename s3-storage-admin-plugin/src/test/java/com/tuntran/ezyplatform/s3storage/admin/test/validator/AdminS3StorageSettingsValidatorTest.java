@@ -178,13 +178,13 @@ public class AdminS3StorageSettingsValidatorTest {
 
     @Test
     public void presignExpirySecondsRangeTest() {
-        String[] invalids = {"0", "-1", "604801", "abc", "1.5", "99999999999"};
+        String[] invalids = {"0", "-1", "1", "59", "604801", "abc", "1.5", "99999999999"};
         for (String value : invalids) {
             AdminSaveS3StorageSettingsRequest request = newRequest();
             request.setPresignExpirySeconds(value);
             assertError(request, "presignExpirySeconds", "outOfRange");
         }
-        String[] valids = {"1", " 3600 ", "604800"};
+        String[] valids = {"60", " 3600 ", "604800"};
         for (String value : valids) {
             AdminSaveS3StorageSettingsRequest request = newRequest();
             request.setPresignExpirySeconds(value);
