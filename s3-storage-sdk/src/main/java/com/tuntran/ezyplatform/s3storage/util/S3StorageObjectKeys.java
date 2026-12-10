@@ -37,6 +37,53 @@ public final class S3StorageObjectKeys {
         return key != null && key.startsWith(publicKeyPrefix(prefix));
     }
 
+    public static Boolean getVisibilityOrNull(String prefix, String key) {
+        if (key == null) {
+            return null;
+        }
+        if (key.startsWith(publicKeyPrefix(prefix))) {
+            return Boolean.TRUE;
+        }
+        if (key.startsWith(visibilityPrefix(prefix, false) + "/")) {
+            return Boolean.FALSE;
+        }
+        return null;
+    }
+
+    public static String getVersion(String key) {
+        String[] segments = key.split("/");
+        if (segments.length < 2) {
+            throw new IllegalArgumentException("key has no version segment: " + key);
+        }
+        return segments[segments.length - 2];
+    }
+
+    public static String changeVisibility(
+        String prefix,
+        String key,
+        boolean publicMedia,
+        String newVersion
+    ) {
+        Boolean visibility = getVisibilityOrNull(prefix, key);
+        if (visibility == null) {
+            throw new IllegalArgumentException(
+                "key is not under prefix: " + prefix + ", key: " + key
+            );
+        }
+        String relativeKey = key.substring(
+            visibilityPrefix(prefix, visibility).length() + 1
+        );
+        String[] segments = relativeKey.split("/");
+        if (segments.length < 2) {
+            throw new IllegalArgumentException("key has no version segment: " + key);
+        }
+        segments[segments.length - 2] = requireSegment("version", newVersion);
+        return join(
+            visibilityPrefix(prefix, publicMedia),
+            String.join("/", segments)
+        );
+    }
+
     public static String normalizePath(String path) {
         if (path == null) {
             return "";

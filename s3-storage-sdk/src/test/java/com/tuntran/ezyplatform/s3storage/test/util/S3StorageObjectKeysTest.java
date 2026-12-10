@@ -8,6 +8,7 @@ import java.time.LocalDateTime;
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertNotEquals;
+import static org.testng.Assert.assertNull;
 import static org.testng.Assert.assertThrows;
 import static org.testng.Assert.assertTrue;
 
@@ -113,5 +114,65 @@ public class S3StorageObjectKeysTest {
         assertFalse(S3StorageObjectKeys.isPublicKey("other", "site/public/images/v1/a.png"));
         assertFalse(S3StorageObjectKeys.isPublicKey("site", "site/publicity/a.png"));
         assertFalse(S3StorageObjectKeys.isPublicKey("site", null));
+    }
+
+    @Test
+    public void getVisibilityOrNullTest() {
+        assertEquals(
+            S3StorageObjectKeys.getVisibilityOrNull("site", "site/public/images/v/a.png"),
+            Boolean.TRUE
+        );
+        assertEquals(
+            S3StorageObjectKeys.getVisibilityOrNull("site", "site/private/images/v/a.png"),
+            Boolean.FALSE
+        );
+        assertEquals(
+            S3StorageObjectKeys.getVisibilityOrNull("", "private/images/v/a.png"),
+            Boolean.FALSE
+        );
+        assertNull(S3StorageObjectKeys.getVisibilityOrNull("site", "other/public/v/a.png"));
+        assertNull(S3StorageObjectKeys.getVisibilityOrNull("site", "site/publicity/v/a.png"));
+        assertNull(S3StorageObjectKeys.getVisibilityOrNull("site", null));
+    }
+
+    @Test
+    public void getVersionTest() {
+        assertEquals(S3StorageObjectKeys.getVersion("site/public/images/v1/a.png"), "v1");
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> S3StorageObjectKeys.getVersion("a.png")
+        );
+    }
+
+    @Test
+    public void changeVisibilityTest() {
+        assertEquals(
+            S3StorageObjectKeys.changeVisibility("site", "site/public/images/v1/a.png", false, "v2"),
+            "site/private/images/v2/a.png"
+        );
+        assertEquals(
+            S3StorageObjectKeys.changeVisibility("", "private/videos/v1/a.mp4", true, "v2"),
+            "public/videos/v2/a.mp4"
+        );
+        assertEquals(
+            S3StorageObjectKeys.changeVisibility("site", "site/public/images/v1/a.png", true, "v2"),
+            "site/public/images/v2/a.png"
+        );
+    }
+
+    @Test
+    public void changeVisibilityRejectsInvalidKeyTest() {
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> S3StorageObjectKeys.changeVisibility("site", "x/public/i/v/a.png", true, "v2")
+        );
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> S3StorageObjectKeys.changeVisibility("site", "site/public/a.png", false, "v2")
+        );
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> S3StorageObjectKeys.changeVisibility("site", "site/public/i/v/a.png", false, "a/b")
+        );
     }
 }

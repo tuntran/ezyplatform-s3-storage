@@ -1,13 +1,16 @@
 package com.tuntran.ezyplatform.s3storage.model;
 
+import com.tuntran.ezyplatform.s3storage.util.S3StorageObjectKeys;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import static com.tvd12.ezyfox.io.EzyStrings.isBlank;
 
@@ -78,5 +81,45 @@ public class S3StorageMediaObject {
         Set<String> answer = getAllKeys();
         answer.removeAll(newObject.getAllKeys());
         return answer;
+    }
+
+    public Map<String, String> getVisibilityMoves(
+        String prefix,
+        boolean publicMedia,
+        Supplier<String> versionSupplier
+    ) {
+        Map<String, String> newVersionByOldVersion = new HashMap<>();
+        Map<String, String> answer = new LinkedHashMap<>();
+        for (String oldKey : getAllKeys()) {
+            Boolean visibility = S3StorageObjectKeys.getVisibilityOrNull(prefix, oldKey);
+            if (visibility == null || visibility == publicMedia) {
+                continue;
+            }
+            String newVersion = newVersionByOldVersion.computeIfAbsent(
+                S3StorageObjectKeys.getVersion(oldKey),
+                it -> versionSupplier.get()
+            );
+            answer.put(
+                oldKey,
+                S3StorageObjectKeys.changeVisibility(prefix, oldKey, publicMedia, newVersion)
+            );
+        }
+        return answer;
+    }
+
+    public S3StorageMediaObject renameKeys(Map<String, String> newKeyByOldKey) {
+        Map<String, String> newExtraKeys = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : extraKeys.entrySet()) {
+            newExtraKeys.put(
+                entry.getKey(),
+                newKeyByOldKey.getOrDefault(entry.getValue(), entry.getValue())
+            );
+        }
+        return new S3StorageMediaObject(
+            newKeyByOldKey.getOrDefault(key, key),
+            newExtraKeys,
+            width,
+            height
+        );
     }
 }
