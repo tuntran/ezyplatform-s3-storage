@@ -21,7 +21,7 @@ public class S3StorageCacheControlsTest {
 
     @Test
     public void redirectCacheControlTest() {
-        assertEquals(S3StorageCacheControls.redirectCacheControl(true), "public, max-age=60");
+        assertEquals(S3StorageCacheControls.redirectCacheControl(true), "public, no-cache");
         assertEquals(S3StorageCacheControls.redirectCacheControl(false), "private, no-store");
     }
 }

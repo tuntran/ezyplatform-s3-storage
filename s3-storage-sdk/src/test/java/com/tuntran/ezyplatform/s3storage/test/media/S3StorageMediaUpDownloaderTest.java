@@ -138,7 +138,7 @@ public class S3StorageMediaUpDownloaderTest {
         verify(client).publicUrl(PUBLIC_KEY);
         verify(response).setStatus(302);
         verify(response).setHeader("Location", PUBLIC_URL);
-        verify(response).setHeader("Cache-Control", "public, max-age=60");
+        verify(response).setHeader("Cache-Control", "public, no-cache");
         verify(asyncContext).complete();
     }
 

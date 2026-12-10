@@ -21,7 +21,7 @@ public final class S3StorageConstants {
     public static final String TEMP_FOLDER_NAME = "s3-storage";
     public static final String PUBLIC_OBJECT_CACHE_CONTROL = "public, max-age=31536000, immutable";
     public static final String PRIVATE_OBJECT_CACHE_CONTROL = "private, max-age=0, no-store";
-    public static final String PUBLIC_REDIRECT_CACHE_CONTROL = "public, max-age=60";
+    public static final String PUBLIC_REDIRECT_CACHE_CONTROL = "public, no-cache";
     public static final String PRIVATE_REDIRECT_CACHE_CONTROL = "private, no-store";
 
     private S3StorageConstants() {}

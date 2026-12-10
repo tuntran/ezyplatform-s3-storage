@@ -25,11 +25,11 @@
                                th:checked="${settings.active}">
                         <label class="custom-control-label" for="s3Enabled">
                             <span id="s3ActiveText" class="text-success"
-                                  th:classappend="${settings.active ? '' : 'd-none'}">
+                                th:classappend="${settings.active ? '' : 'd-none'}">
                                 [[#{s3_storage.status.active}]]
                             </span>
                             <span id="s3InactiveText" class="text-muted"
-                                  th:classappend="${settings.active ? 'd-none' : ''}">
+                                th:classappend="${settings.active ? 'd-none' : ''}">
                                 [[#{s3_storage.status.inactive}]]
                             </span>
                         </label>
@@ -40,11 +40,11 @@
                 <div class="col-md-8 offset-md-4">
                     <small class="text-muted d-block">[[#{s3_storage.status.enable_guide}]]</small>
                     <small class="text-muted d-block">[[#{s3_storage.status.disable_guide}]]</small>
-                    <small id="s3IncompleteText" class="text-warning d-block"
-                           th:classappend="${settings.complete ? 'd-none' : ''}">
+                    <div id="s3IncompleteText" class="small text-warning"
+                         th:classappend="${settings.complete ? 'd-none' : ''}">
                         [[#{s3_storage.status.incomplete}]]
-                    </small>
-                    <small id="s3StatusMessage" class="text-danger d-block d-none"></small>
+                    </div>
+                    <div id="s3StatusMessage" class="small text-danger d-none"></div>
                 </div>
             </div>
         </div>
@@ -132,11 +132,11 @@
                     </label>
                     <div class="col-md-8 offset-md-4">
                         <span id="s3SecretKeySetBadge" class="badge badge-success"
-                              th:classappend="${settings.secretKeySet ? '' : 'd-none'}">
+                            th:classappend="${settings.secretKeySet ? '' : 'd-none'}">
                             [[#{s3_storage.field.secret_key_saved}]]
                         </span>
                         <span id="s3SecretKeyNotSetBadge" class="badge badge-warning"
-                              th:classappend="${settings.secretKeySet ? 'd-none' : ''}">
+                            th:classappend="${settings.secretKeySet ? 'd-none' : ''}">
                             [[#{s3_storage.field.secret_key_not_set}]]
                         </span>
                         <small class="text-muted">[[#{s3_storage.field.secret_key_guide}]]</small>
