@@ -7,6 +7,12 @@ import com.tuntran.ezyplatform.s3storage.util.S3StorageObjectKeys;
 import com.tvd12.ezyfox.util.EzyLoggable;
 import org.youngmonkeys.ezyplatform.service.MutableSettingService;
 
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.function.LongSupplier;
+
+import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.RETIRED_CLIENT_CLOSE_DELAY_MILLIS;
 import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.SETTINGS_REFRESH_PERIOD_MILLIS;
 import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.SETTING_NAME_SECRET_KEY;
 import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.SETTING_NAME_SETTINGS;
@@ -18,7 +24,9 @@ public abstract class S3StorageSettingService extends EzyLoggable {
 
     protected final MutableSettingService settingService;
     private final S3StorageClientFactory clientFactory;
+    private final LongSupplier clock;
     private final Object stateLock = new Object();
+    private final List<RetiredClient> retiredClients = new ArrayList<>();
     private volatile State state;
 
     protected S3StorageSettingService(MutableSettingService settingService) {
@@ -29,8 +37,17 @@ public abstract class S3StorageSettingService extends EzyLoggable {
         MutableSettingService settingService,
         S3StorageClientFactory clientFactory
     ) {
+        this(settingService, clientFactory, System::currentTimeMillis);
+    }
+
+    protected S3StorageSettingService(
+        MutableSettingService settingService,
+        S3StorageClientFactory clientFactory,
+        LongSupplier clock
+    ) {
         this.settingService = settingService;
         this.clientFactory = clientFactory;
+        this.clock = clock;
     }
 
     public S3StorageSettings getSettings() {
@@ -79,6 +96,7 @@ public abstract class S3StorageSettingService extends EzyLoggable {
 
     public void invalidate() {
         synchronized (stateLock) {
+            retire(state, clock.getAsLong());
             state = null;
         }
     }
@@ -97,7 +115,7 @@ public abstract class S3StorageSettingService extends EzyLoggable {
     }
 
     private State getState() {
-        long now = System.currentTimeMillis();
+        long now = clock.getAsLong();
         State current = state;
         if (current != null && now - current.checkedAt < SETTINGS_REFRESH_PERIOD_MILLIS) {
             return current;
@@ -107,6 +125,7 @@ public abstract class S3StorageSettingService extends EzyLoggable {
             if (current != null && now - current.checkedAt < SETTINGS_REFRESH_PERIOD_MILLIS) {
                 return current;
             }
+            closeRetiredClients(now);
             long lastUpdatedTime = settingService.getLongValue(
                 SETTING_NAME_SETTINGS + LAST_UPDATE_TIME_SUFFIX
             );
@@ -115,8 +134,32 @@ public abstract class S3StorageSettingService extends EzyLoggable {
                 return current;
             }
             State newState = new State(loadSettings(), lastUpdatedTime, now);
+            retire(current, now);
             state = newState;
             return newState;
+        }
+    }
+
+    private void retire(State old, long now) {
+        if (old != null && old.client != null) {
+            retiredClients.add(new RetiredClient(old.client, now));
+        }
+    }
+
+    private void closeRetiredClients(long now) {
+        Iterator<RetiredClient> iterator = retiredClients.iterator();
+        while (iterator.hasNext()) {
+            RetiredClient retired = iterator.next();
+            if (now - retired.retiredAt >= RETIRED_CLIENT_CLOSE_DELAY_MILLIS) {
+                retired.client.close();
+                iterator.remove();
+            }
+        }
+    }
+
+    public int getRetiredClientCount() {
+        synchronized (stateLock) {
+            return retiredClients.size();
         }
     }
 
@@ -136,6 +179,16 @@ public abstract class S3StorageSettingService extends EzyLoggable {
 
     private static String trimToEmpty(String value) {
         return value == null ? "" : value.trim();
+    }
+
+    private static final class RetiredClient {
+        private final S3StorageClient client;
+        private final long retiredAt;
+
+        private RetiredClient(S3StorageClient client, long retiredAt) {
+            this.client = client;
+            this.retiredAt = retiredAt;
+        }
     }
 
     private static final class State {

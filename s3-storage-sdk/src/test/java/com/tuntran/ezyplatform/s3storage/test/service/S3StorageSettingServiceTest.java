@@ -8,6 +8,9 @@ import org.mockito.ArgumentCaptor;
 import org.testng.annotations.Test;
 import org.youngmonkeys.ezyplatform.service.MutableSettingService;
 
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
+
 import static org.mockito.Matchers.any;
 import static org.mockito.Matchers.anyString;
 import static org.mockito.Matchers.eq;
@@ -125,9 +128,50 @@ public class S3StorageSettingServiceTest {
         newClient.close();
     }
 
+    @Test
+    public void replacedClientsAreClosedAfterDelayTest() {
+        MutableSettingService settingService = mock(MutableSettingService.class);
+        S3StorageClientFactory clientFactory = mock(S3StorageClientFactory.class);
+        S3StorageClient first = mock(S3StorageClient.class);
+        S3StorageClient second = mock(S3StorageClient.class);
+        S3StorageClient third = mock(S3StorageClient.class);
+        when(clientFactory.create(any(S3StorageSettings.class)))
+            .thenReturn(first, second, third);
+        when(settingService.getLongValue(LAST_UPDATED)).thenReturn(1L);
+        AtomicLong clock = new AtomicLong(1000L);
+        TestService service = new TestService(settingService, clientFactory, clock::get);
+
+        assertSame(service.getClient(), first);
+        service.invalidate();
+        assertSame(service.getClient(), second);
+        assertEquals(service.getRetiredClientCount(), 1);
+        verify(first, never()).close();
+
+        when(settingService.getLongValue(LAST_UPDATED)).thenReturn(2L);
+        clock.addAndGet(6000L);
+        assertSame(service.getClient(), third);
+        assertEquals(service.getRetiredClientCount(), 2);
+        verify(first, never()).close();
+
+        clock.addAndGet(10 * 60 * 1000L);
+        service.getSettings();
+        verify(first).close();
+        verify(second).close();
+        verify(third, never()).close();
+        assertEquals(service.getRetiredClientCount(), 0);
+    }
+
     private static class TestService extends S3StorageSettingService {
         TestService(MutableSettingService settingService) {
             super(settingService, new S3StorageClientFactory());
+        }
+
+        TestService(
+            MutableSettingService settingService,
+            S3StorageClientFactory clientFactory,
+            LongSupplier clock
+        ) {
+            super(settingService, clientFactory, clock);
         }
     }
 }
