@@ -86,6 +86,7 @@ LOADER_CHANGED=0
 AUTH_OK=0
 MINIO_STOPPED=0
 POLICY_CHANGED=0
+PENDING_COUNTS=""
 
 pass() { PASS_COUNT=$((PASS_COUNT + 1)); printf 'PASS  %-34s %s\n' "$1" "$2"; }
 fail() { FAIL_COUNT=$((FAIL_COUNT + 1)); printf 'FAIL  %-34s %s\n' "$1" "$2"; }
@@ -215,10 +216,11 @@ restore_policy() {
         && POLICY_CHANGED=0
 }
 
-# pending_counts OUT: GET /settings/pending, prints "media objects failing".
+# pending_counts OUT: GET /settings/pending; sets HTTP_CODE and PENDING_COUNTS="media objects failing".
 pending_counts() {
     http GET "$ADMIN_URL/s3-storage/api/v1/settings/pending" "$1" -H "@$ADMIN_HDR"
-    json_get "$1.body" "'%s %s %s' % (d['pendingMedia'], d['pendingObjects'], d['failing'])"
+    PENDING_COUNTS=$(json_get "$1.body" \
+        "'%s %s %s' % (d['pendingMedia'], d['pendingObjects'], d['failing'])")
 }
 
 pending_rows() {
@@ -705,7 +707,8 @@ section_retry() {
     verdict RETRY.failed-move-not-served "$ok" "storage stopped: unpublic=$put pendingRows=$pending keyStillPublic=$(yesno "$([ "$key" = "$public_key" ] && echo true)") owner=$admin_code anonymous=$anon (no link while the object is under public/)"
 
     local counts pending_code pending_media
-    counts=$(pending_counts "$WORK/retry-pending-down")
+    pending_counts "$WORK/retry-pending-down"
+    counts="$PENDING_COUNTS"
     pending_code="$HTTP_CODE"
     pending_media="${counts%% *}"
     ok=1
@@ -735,7 +738,8 @@ section_retry() {
     [ "$old_raw" != 200 ] || ok=0
     verdict RETRY.retried-to-private "$ok" "after restart: ${elapsed}s keyUnderPrivate=$(yesno "$(key_is "$key" private && echo true)") pendingRows=$rows objectSize=${size:-missing} oldPublicUrl=$old_raw"
 
-    counts=$(pending_counts "$WORK/retry-pending-up")
+    pending_counts "$WORK/retry-pending-up"
+    counts="$PENDING_COUNTS"
     pending_code="$HTTP_CODE"
     ok=1
     [ "$pending_code" = 200 ] || ok=0
