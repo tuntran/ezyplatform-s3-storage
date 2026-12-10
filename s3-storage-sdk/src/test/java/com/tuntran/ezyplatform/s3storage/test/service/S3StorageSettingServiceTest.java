@@ -161,6 +161,33 @@ public class S3StorageSettingServiceTest {
         assertEquals(service.getRetiredClientCount(), 0);
     }
 
+    @Test
+    public void clientCreatedWhileSettingsChangeIsClosedLaterTest() {
+        MutableSettingService settingService = mock(MutableSettingService.class);
+        S3StorageClientFactory clientFactory = mock(S3StorageClientFactory.class);
+        S3StorageClient raced = mock(S3StorageClient.class);
+        S3StorageClient current = mock(S3StorageClient.class);
+        AtomicLong clock = new AtomicLong(1000L);
+        TestService service = new TestService(settingService, clientFactory, clock::get);
+        when(clientFactory.create(any(S3StorageSettings.class)))
+            .thenAnswer(invocation -> {
+                service.invalidate();
+                return raced;
+            })
+            .thenReturn(current);
+
+        assertSame(service.getClient(), raced);
+        assertEquals(service.getRetiredClientCount(), 1);
+        assertSame(service.getClient(), current);
+        assertEquals(service.getRetiredClientCount(), 1);
+
+        clock.addAndGet(10 * 60 * 1000L);
+        service.getSettings();
+        verify(raced).close();
+        verify(current, never()).close();
+        assertEquals(service.getRetiredClientCount(), 0);
+    }
+
     private static class TestService extends S3StorageSettingService {
         TestService(MutableSettingService settingService) {
             super(settingService, new S3StorageClientFactory());

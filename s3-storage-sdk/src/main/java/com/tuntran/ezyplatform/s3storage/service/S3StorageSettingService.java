@@ -69,8 +69,23 @@ public abstract class S3StorageSettingService extends EzyLoggable {
                     current.client = client;
                 }
             }
+            retireIfReplaced(current, client);
         }
         return client;
+    }
+
+    private void retireIfReplaced(State current, S3StorageClient client) {
+        synchronized (stateLock) {
+            if (state == current) {
+                return;
+            }
+            for (RetiredClient retired : retiredClients) {
+                if (retired.client == client) {
+                    return;
+                }
+            }
+            retiredClients.add(new RetiredClient(client, clock.getAsLong()));
+        }
     }
 
     public S3StorageClient newClient(S3StorageSettings settings) {
