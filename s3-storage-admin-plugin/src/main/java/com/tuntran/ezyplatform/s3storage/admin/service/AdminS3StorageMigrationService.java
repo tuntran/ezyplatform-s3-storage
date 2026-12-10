@@ -6,6 +6,7 @@ import com.tuntran.ezyplatform.s3storage.admin.model.S3StorageMigrationState;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageSettings;
 import com.tvd12.ezyfox.bean.annotation.EzyAutoBind;
 import com.tvd12.ezyfox.bean.annotation.EzySingleton;
+import com.tvd12.ezyfox.util.EzyDestroyable;
 import com.tvd12.ezyfox.util.EzyLoggable;
 import com.tvd12.ezyhttp.core.exception.HttpBadRequestException;
 import org.youngmonkeys.ezyplatform.admin.converter.AdminEntityToModelConverter;
@@ -27,7 +28,7 @@ import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.SETT
 import static java.util.Collections.singletonMap;
 
 @EzySingleton
-public class AdminS3StorageMigrationService extends EzyLoggable {
+public class AdminS3StorageMigrationService extends EzyLoggable implements EzyDestroyable {
 
     public static final int PAGE_SIZE = 100;
     public static final long SAVE_PROGRESS_PERIOD_MILLIS = 1000L;
@@ -143,6 +144,14 @@ public class AdminS3StorageMigrationService extends EzyLoggable {
 
     public boolean isRunning() {
         return running;
+    }
+
+    @Override
+    public void destroy() {
+        stopRequested = true;
+        if (executor instanceof ExecutorService) {
+            ((ExecutorService) executor).shutdown();
+        }
     }
 
     private void validateStorage() {
