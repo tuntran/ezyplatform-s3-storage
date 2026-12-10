@@ -3,8 +3,13 @@ package com.tuntran.ezyplatform.s3storage.test.util;
 import com.tuntran.ezyplatform.s3storage.util.S3StorageObjectKeys;
 import org.testng.annotations.Test;
 
+import java.time.LocalDateTime;
+
 import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertFalse;
+import static org.testng.Assert.assertNotEquals;
 import static org.testng.Assert.assertThrows;
+import static org.testng.Assert.assertTrue;
 
 public class S3StorageObjectKeysTest {
 
@@ -76,5 +81,37 @@ public class S3StorageObjectKeysTest {
         assertEquals(S3StorageObjectKeys.publicKeyPrefix(""), "public/");
         assertEquals(S3StorageObjectKeys.publicKeyPrefix("/a/b/"), "a/b/public/");
         assertEquals(S3StorageObjectKeys.visibilityPrefix("a", false), "a/private");
+    }
+
+    @Test
+    public void newVersionUsesUtcTimeAndShortSuffixTest() {
+        LocalDateTime time = LocalDateTime.of(2026, 12, 10, 3, 4, 5, 6_000_000);
+        assertEquals(
+            S3StorageObjectKeys.newVersion(time, "0123456789abcdef"),
+            "20261210030405006-01234567"
+        );
+        assertEquals(S3StorageObjectKeys.newVersion(time, "abc"), "20261210030405006-abc");
+    }
+
+    @Test
+    public void newVersionIsSingleSegmentAndUniqueTest() {
+        String first = S3StorageObjectKeys.newVersion();
+        String second = S3StorageObjectKeys.newVersion();
+        assertNotEquals(first, second);
+        assertTrue(first.matches("\\d{17}-[0-9a-f]{8}"), first);
+        assertEquals(
+            S3StorageObjectKeys.buildObjectKey("site", true, "images", first, "a.png"),
+            "site/public/images/" + first + "/a.png"
+        );
+    }
+
+    @Test
+    public void isPublicKeyTest() {
+        assertTrue(S3StorageObjectKeys.isPublicKey("site", "site/public/images/v1/a.png"));
+        assertTrue(S3StorageObjectKeys.isPublicKey("", "public/images/v1/a.png"));
+        assertFalse(S3StorageObjectKeys.isPublicKey("site", "site/private/images/v1/a.png"));
+        assertFalse(S3StorageObjectKeys.isPublicKey("other", "site/public/images/v1/a.png"));
+        assertFalse(S3StorageObjectKeys.isPublicKey("site", "site/publicity/a.png"));
+        assertFalse(S3StorageObjectKeys.isPublicKey("site", null));
     }
 }

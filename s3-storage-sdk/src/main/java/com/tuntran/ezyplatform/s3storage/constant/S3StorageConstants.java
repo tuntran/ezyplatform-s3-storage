@@ -14,6 +14,13 @@ public final class S3StorageConstants {
     public static final int DEFAULT_PRESIGN_EXPIRY_SECONDS = 3600;
     public static final int MAX_PRESIGN_EXPIRY_SECONDS = 7 * 24 * 3600;
     public static final long SETTINGS_REFRESH_PERIOD_MILLIS = 5000L;
+    public static final String META_KEY_OBJECT_KEY = "s3_storage_object_key";
+    public static final int MAX_OBJECT_KEY_LENGTH = 300;
+    public static final String TEMP_FOLDER_NAME = "s3-storage";
+    public static final String PUBLIC_OBJECT_CACHE_CONTROL = "public, max-age=31536000, immutable";
+    public static final String PRIVATE_OBJECT_CACHE_CONTROL = "private, max-age=0, no-store";
+    public static final String PUBLIC_REDIRECT_CACHE_CONTROL = "public, max-age=60";
+    public static final String PRIVATE_REDIRECT_CACHE_CONTROL = "private, no-store";
 
     private S3StorageConstants() {}
 }

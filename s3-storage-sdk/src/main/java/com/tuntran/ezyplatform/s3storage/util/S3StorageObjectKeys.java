@@ -1,7 +1,11 @@
 package com.tuntran.ezyplatform.s3storage.util;
 
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.PRIVATE_FOLDER;
 import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.PUBLIC_FOLDER;
@@ -9,7 +13,29 @@ import static com.tvd12.ezyfox.io.EzyStrings.isBlank;
 
 public final class S3StorageObjectKeys {
 
+    public static final int VERSION_SUFFIX_LENGTH = 8;
+    private static final DateTimeFormatter VERSION_TIME_FORMATTER =
+        DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS");
+
     private S3StorageObjectKeys() {}
+
+    public static String newVersion() {
+        return newVersion(
+            LocalDateTime.now(ZoneOffset.UTC),
+            UUID.randomUUID().toString().replace("-", "")
+        );
+    }
+
+    public static String newVersion(LocalDateTime time, String randomText) {
+        String suffix = randomText.length() > VERSION_SUFFIX_LENGTH
+            ? randomText.substring(0, VERSION_SUFFIX_LENGTH)
+            : randomText;
+        return VERSION_TIME_FORMATTER.format(time) + "-" + suffix;
+    }
+
+    public static boolean isPublicKey(String prefix, String key) {
+        return key != null && key.startsWith(publicKeyPrefix(prefix));
+    }
 
     public static String normalizePath(String path) {
         if (path == null) {
