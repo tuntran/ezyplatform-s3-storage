@@ -29,6 +29,8 @@
 #
 # The retry check stops the MinIO container for a few seconds and starts it again,
 # then waits up to RETRY_TIMEOUT seconds for the admin scheduler (every 60 seconds).
+# The public-read check replaces the test bucket policy with a whole-bucket public
+# policy for a few seconds and restores the saved policy, also at exit.
 #
 # Requirements: bash, curl, python3 and docker. Raw object URLs are built as
 # endpoint/bucket/key, which matches the path-style setting of the test copy.
@@ -83,6 +85,7 @@ OLD_LOADER=""
 LOADER_CHANGED=0
 AUTH_OK=0
 MINIO_STOPPED=0
+POLICY_CHANGED=0
 
 pass() { PASS_COUNT=$((PASS_COUNT + 1)); printf 'PASS  %-34s %s\n' "$1" "$2"; }
 fail() { FAIL_COUNT=$((FAIL_COUNT + 1)); printf 'FAIL  %-34s %s\n' "$1" "$2"; }
@@ -196,6 +199,26 @@ body["notPublic"] = False
 body["accessToOwnerOnly"] = sys.argv[2] == "true"
 json.dump(body, open(sys.argv[3], "w", encoding="utf-8"))
 ' "$1" "$2" "$3"
+}
+
+# minio_mc ARGS...: runs mc inside the MinIO container with alias e2e; stdin is passed through.
+minio_mc() {
+    docker exec -i "$MINIO_CONTAINER" sh -c \
+        'MC_HOST_e2e="http://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@127.0.0.1:9000" mc "$@"' \
+        sh "$@"
+}
+
+restore_policy() {
+    docker exec -i "$MINIO_CONTAINER" sh -c 'cat > /tmp/e2e-saved-policy.json' \
+        < "$WORK/saved-policy.json" || return 1
+    minio_mc anonymous set-json /tmp/e2e-saved-policy.json "e2e/$BUCKET" >/dev/null 2>&1 \
+        && POLICY_CHANGED=0
+}
+
+# pending_counts OUT: GET /settings/pending, prints "media objects failing".
+pending_counts() {
+    http GET "$ADMIN_URL/s3-storage/api/v1/settings/pending" "$1" -H "@$ADMIN_HDR"
+    json_get "$1.body" "'%s %s %s' % (d['pendingMedia'], d['pendingObjects'], d['failing'])"
 }
 
 pending_rows() {
@@ -681,6 +704,15 @@ section_retry() {
     [ "$anon" = 404 ] || ok=0
     verdict RETRY.failed-move-not-served "$ok" "storage stopped: unpublic=$put pendingRows=$pending keyStillPublic=$(yesno "$([ "$key" = "$public_key" ] && echo true)") owner=$admin_code anonymous=$anon (no link while the object is under public/)"
 
+    local counts pending_code pending_media
+    counts=$(pending_counts "$WORK/retry-pending-down")
+    pending_code="$HTTP_CODE"
+    pending_media="${counts%% *}"
+    ok=1
+    [ "$pending_code" = 200 ] || ok=0
+    [ "${pending_media:-0}" -ge 1 ] 2>/dev/null || ok=0
+    verdict RETRY.pending-count-shown "$ok" "GET /settings/pending=$pending_code media objects failing=${counts:-none}"
+
     start_minio
     started=$(date +%s)
     deadline=$((started + RETRY_TIMEOUT))
@@ -702,6 +734,13 @@ section_retry() {
     [ -z "$(minio_size "$public_key")" ] || ok=0
     [ "$old_raw" != 200 ] || ok=0
     verdict RETRY.retried-to-private "$ok" "after restart: ${elapsed}s keyUnderPrivate=$(yesno "$(key_is "$key" private && echo true)") pendingRows=$rows objectSize=${size:-missing} oldPublicUrl=$old_raw"
+
+    counts=$(pending_counts "$WORK/retry-pending-up")
+    pending_code="$HTTP_CODE"
+    ok=1
+    [ "$pending_code" = 200 ] || ok=0
+    [ "${counts%% *}" = 0 ] || ok=0
+    verdict RETRY.pending-count-cleared "$ok" "GET /settings/pending=$pending_code media objects failing=${counts:-none}"
 }
 
 progress_started() {
@@ -857,6 +896,25 @@ json.dump(form, open(sys.argv[2], "w", encoding="utf-8"))
     ok=1; [ "$HTTP_CODE" = 200 ] || ok=0; [ "$(json_get "$WORK/s3.body" "d['status']")" = READABLE ] || ok=0
     verdict DM7.public-read-detected "$ok" "status=$HTTP_CODE publicReadStatus=$(json_get "$WORK/s3.body" "d['status']")"
 
+    local exposed_status restored_status
+    if minio_mc anonymous get-json "e2e/$BUCKET" > "$WORK/saved-policy.json" 2>/dev/null \
+        && [ -s "$WORK/saved-policy.json" ]; then
+        POLICY_CHANGED=1
+        minio_mc anonymous set download "e2e/$BUCKET" >/dev/null 2>&1
+        http GET "$ADMIN_URL/s3-storage/api/v1/settings/public-read" "$WORK/s3-exposed" -H "@$ADMIN_HDR"
+        exposed_status=$(json_get "$WORK/s3-exposed.body" "d['status']")
+        restore_policy
+        http GET "$ADMIN_URL/s3-storage/api/v1/settings/public-read" "$WORK/s3-restored" -H "@$ADMIN_HDR"
+        restored_status=$(json_get "$WORK/s3-restored.body" "d['status']")
+        ok=1
+        [ "$exposed_status" = PRIVATE_EXPOSED ] || ok=0
+        [ "$POLICY_CHANGED" = 0 ] || ok=0
+        [ "$restored_status" = READABLE ] || ok=0
+        verdict DM7.private-exposed-detected "$ok" "whole-bucket public policy: publicReadStatus=$exposed_status; policy restored=$(yesno "$([ "$POLICY_CHANGED" = 0 ] && echo true)") publicReadStatus=$restored_status"
+    else
+        fail DM7.private-exposed-detected "could not save the bucket policy, the check did not change it"
+    fi
+
     http POST "$ADMIN_URL/s3-storage/api/v1/settings/disable" "$WORK/s4" -H "@$ADMIN_HDR"
     local disable_code="$HTTP_CODE" loader_off=""
     if have_sql; then loader_off=$(sql "SELECT setting_value FROM ezy_settings WHERE setting_name='$LOADER_KEY'"); fi
@@ -916,6 +974,11 @@ cleanup() {
             http DELETE "$ADMIN_URL/api/v1/media/$id" "$WORK/cleanup-$id-2" -H "@$ADMIN_HDR"
             printf 'INFO  cleanup media id=%s delete1=%s delete2=%s\n' "$id" "$c1" "$HTTP_CODE"
         done
+    fi
+    if [ "$POLICY_CHANGED" = 1 ]; then
+        restore_policy
+        printf 'INFO  bucket policy restored at exit, restored=%s\n' \
+            "$(yesno "$([ "$POLICY_CHANGED" = 0 ] && echo true)")"
     fi
     if [ "$LOADER_CHANGED" = 1 ] && have_sql; then
         restore_loader
