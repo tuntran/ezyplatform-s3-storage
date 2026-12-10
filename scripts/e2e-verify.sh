@@ -907,6 +907,11 @@ json.dump(form, open(sys.argv[2], "w", encoding="utf-8"))
         minio_mc anonymous set download "e2e/$BUCKET" >/dev/null 2>&1
         http GET "$ADMIN_URL/s3-storage/api/v1/settings/public-read" "$WORK/s3-exposed" -H "@$ADMIN_HDR"
         exposed_status=$(json_get "$WORK/s3-exposed.body" "d['status']")
+        http POST "$ADMIN_URL/s3-storage/api/v1/settings/enable" "$WORK/s3-exposed-enable" -H "@$ADMIN_HDR"
+        local exposed_enable_code="$HTTP_CODE"
+        local exposed_enable_reason
+        exposed_enable_reason=$(json_get "$WORK/s3-exposed-enable.body" "d.get('data',d).get('reason')")
+        verdict DM7.enable-blocked-when-private-exposed "$([ "$exposed_enable_code" = 400 ] && [ "$exposed_enable_reason" = privateExposed ] && echo 1 || echo 0)" "whole-bucket public policy: enable status=$exposed_enable_code reason=$exposed_enable_reason"
         restore_policy
         http GET "$ADMIN_URL/s3-storage/api/v1/settings/public-read" "$WORK/s3-restored" -H "@$ADMIN_HDR"
         restored_status=$(json_get "$WORK/s3-restored.body" "d['status']")

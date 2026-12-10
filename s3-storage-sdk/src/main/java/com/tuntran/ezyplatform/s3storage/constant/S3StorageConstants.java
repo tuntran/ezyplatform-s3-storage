@@ -23,7 +23,7 @@ public final class S3StorageConstants {
     public static final String DATA_TYPE_STALE_OBJECT = "s3_storage_stale_object";
     public static final String UNIQUE_KEY_STALE_OBJECT_PREFIX = "o";
     public static final long MIN_RETRY_DELAY_MILLIS = 60 * 1000L;
-    public static final long MAX_RETRY_DELAY_MILLIS = 60 * 60 * 1000L;
+    public static final long MAX_RETRY_DELAY_MILLIS = 5 * 60 * 1000L;
     public static final long REQUEST_SYNC_TIMEOUT_MILLIS = 2000L;
     public static final long REQUEST_SYNC_INTERVAL_MILLIS = 30 * 1000L;
     public static final int MAX_VISIBILITY_SYNC_ROUNDS = 4;

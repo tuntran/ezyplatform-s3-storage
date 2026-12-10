@@ -246,6 +246,27 @@ public class AdminS3StorageSettingControllerServiceTest {
     }
 
     @Test
+    public void enableIsBlockedWhenPrivatePrefixIsExposedTest() {
+        when(client.isPrivatePrefixReadable()).thenReturn(true);
+
+        Map<String, Object> data = badRequestData(service::enable);
+
+        assertEquals(data.get("privateExposed"), "failed");
+        assertEquals(data.get("reason"), "privateExposed");
+        verify(settingService, never()).enable();
+    }
+
+    @Test
+    public void enableFailsWhenPrivateProbeFailsTest() {
+        when(client.isPrivatePrefixReadable()).thenThrow(new S3StorageException("boom"));
+
+        Map<String, Object> data = badRequestData(service::enable);
+
+        assertEquals(data.get("connection"), "failed");
+        verify(settingService, never()).enable();
+    }
+
+    @Test
     public void enableAndDisableTest() {
         service.enable();
         verify(client).testConnection();

@@ -22,10 +22,10 @@
 - Việc chuyển hoặc xoá object thất bại, và object cũ không xoá được sau khi
   chuyển hoặc thay thế, được ghi vào `ezy_unique_data`
   (`s3_storage_pending_media`, `s3_storage_stale_object`). Một luồng nền ở admin
-  thử lại mỗi phút, với thời gian chờ tăng gấp đôi tới tối đa 1 giờ cho dòng
+  thử lại mỗi phút, với thời gian chờ tăng gấp đôi tới tối đa 5 phút cho dòng
   lỗi liên tục; trang cài đặt hiện số việc đang chờ.
 - Kiểm tra đọc ẩn danh cũng thử `private/`; nếu đọc được thì báo
-  `PRIVATE_EXPOSED` thay vì `READABLE`.
+  `PRIVATE_EXPOSED` thay vì `READABLE`, và khi đó không bật được plugin.
 - Mỗi media trên S3 có một dòng `ezy_unique_data` với khoá
   `s3_storage_object_key`. Không có dòng này thì media được coi là local và đọc
   từ `upload/` như core.
@@ -256,7 +256,7 @@ last page, so rows that keep failing cannot starve the others.
   the object, then the row.
 
 A failure increments the attempt count and sets the next attempt to
-60 s × 2^(attempts-1), at most 1 hour. Nothing is ever dropped. One ERROR is
+60 s × 2^(attempts-1), at most 5 minutes. Nothing is ever dropped. One ERROR is
 logged per failed attempt, so at most one per backoff step.
 `GET /s3-storage/api/v1/settings/pending` returns the number of pending media,
 stale objects and rows that failed at least once (counted up to 10 000); the
@@ -343,7 +343,7 @@ or ACL that makes the whole bucket public) the status is `PRIVATE_EXPOSED` (with
 CDN URL and the bucket endpoint), never
 `READABLE`, a WARN is logged and the settings page shows a red warning. Otherwise
 the status is `READABLE` or `NOT_READABLE` from the public probe, or `UNKNOWN`
-when a probe fails. Enabling the plugin is not blocked by this state.
+when a probe fails. `enable` runs the same private probe after the connection test and refuses with reason `privateExposed` while it is readable; a plugin that is already enabled keeps running and only shows the warning. `markPending` also pulls a row whose next attempt is further than the 5-minute cap back to the cap, so rows left by an older version do not wait longer.
 
 ## Lifecycle
 

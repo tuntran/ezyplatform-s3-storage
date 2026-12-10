@@ -92,7 +92,9 @@ trạng thái **Đọc ẩn danh**:
   đang mở công khai `private/`, nên ai biết key đều đọc được media riêng tư, media
   bị hạn chế và media trả phí. Trang hiện cảnh báo. Hãy gỡ quy tắc đó trong trang
   của nhà cung cấp rồi bấm **Kiểm tra lại**. Trạng thái này thay cho **Đọc được**,
-  kể cả khi `public/` đọc được. Việc bật plugin không bị chặn.
+  kể cả khi `public/` đọc được. Khi ở trạng thái này, không bật được plugin: công tắc
+  báo lỗi cho tới khi gỡ quy tắc đó. Nếu plugin đã bật mà lần kiểm tra sau thấy
+  `private/` bị lộ, plugin vẫn chạy và trang chỉ hiện cảnh báo.
 - **Không đọc được**: tải ẩn danh thất bại hoặc trả về nội dung khác.
 - **Không rõ**: không chạy được phép kiểm tra, ví dụ vì cài đặt chưa đủ hoặc
   không kết nối được endpoint.
@@ -227,7 +229,7 @@ máy chủ admin thử lại (xem bên dưới). Trong lúc đó:
 Máy chủ admin thử lại các việc đang chờ mỗi phút: media chưa chuyển hoặc chưa
 xoá được object, và object cũ chưa xoá được sau khi chuyển, thay thế hoặc tải lên
 lỗi. Việc lỗi liên tục sẽ chờ lâu dần giữa các lần thử (1, 2, 4, ... phút, tối đa
-1 giờ), và log admin có một dòng ERROR cho mỗi lần thử lỗi. Không việc nào bị bỏ;
+5 phút), và log admin có một dòng ERROR cho mỗi lần thử lỗi. Không việc nào bị bỏ;
 nó được thử lại tới khi thành công. Mỗi lượt xử lý tối đa 100 media và 100 object
 cũ, và tiếp tục từ chỗ lượt trước dừng, nên vài việc hỏng không chặn các việc
 khác.
@@ -322,7 +324,8 @@ Lưu ý:
   đã cache không bao giờ bị sửa tại chỗ.
 - Lệnh `302` từ `/api/v1/media/<tên>` tới URL công khai có
   `Cache-Control: public, no-cache`, nên trình duyệt kiểm tra lại mỗi lần và luôn
-  đi tới key mới nhất. Lệnh chuyển tới link ký dùng `private, no-store`.
+  đi tới key mới nhất. Lệnh chuyển tới link ký dùng `private, no-store`. Nói gọn: bản thân lệnh
+  chuyển hướng không được cache, còn tệp mà nó trỏ tới được cache lâu.
 - Để CDN đọc origin ở chế độ ẩn danh. Đừng cấp cho CDN thông tin đăng nhập vào
   cả bucket, nếu không object trong `private/` sẽ mở được qua CDN.
 - Plugin không purge CDN. Sau khi media chuyển sang riêng tư hoặc bị thay thế,
@@ -355,7 +358,7 @@ liệu của nhà cung cấp.
 | Media trả 404 ngay sau khi bật hoặc tắt | Chờ khoảng 15 giây để nền tảng nhận thay đổi. Khi đang tắt, media chỉ có trên S3 trả 404. |
 | Quá trình chuyển báo "Thiếu tệp local" | Media có trong cơ sở dữ liệu nhưng tệp không có trong `upload/`. Không có gì để chép; media này vốn cũng không mở được. |
 | Media không còn công khai trả 404 cho cả chủ sở hữu | Object của nó chưa chuyển ra khỏi `public/` được, thường do không kết nối được hoặc dịch vụ lưu trữ chậm. Log admin có dòng ERROR "can not move s3 objects of media" hoặc WARN báo việc chuyển không xong kịp. Việc chuyển được thử lại ở nền (xem **Thử lại nền** trên trang cài đặt) và từ yêu cầu tối đa mỗi 30 giây; hãy sửa kết nối rồi chờ. |
-| Đọc ẩn danh là "Media riêng tư bị lộ" | `private/` đọc được không cần đăng nhập, thường do policy hoặc ACL công khai cả bucket, hoặc bật "public bucket" ở nhà cung cấp. Hãy gỡ nó, chỉ giữ câu lệnh `S3StoragePublicRead`, rồi kiểm tra lại. |
+| Đọc ẩn danh là "Media riêng tư bị lộ" | `private/` đọc được không cần đăng nhập, thường do policy hoặc ACL công khai cả bucket, hoặc bật "public bucket" ở nhà cung cấp. Hãy gỡ nó, chỉ giữ câu lệnh `S3StoragePublicRead`, rồi kiểm tra lại. Khi còn ở trạng thái này, plugin không bật được. |
 | **Thử lại nền** mãi lớn hơn 0 | Dịch vụ lưu trữ từ chối chuyển hoặc xoá. Tìm các dòng ERROR của luồng `s3-storage-retry` trong log admin. Xoá một object cũ đã không còn thì được tính là xong. Media có object bị mất khỏi bucket sẽ tiếp tục lỗi (với thời gian chờ tăng dần) cho tới khi object được khôi phục hoặc media bị xoá. |
 
 Chỉ dành cho môi trường phát triển: trên macOS, hãy chạy EzyPlatform local với

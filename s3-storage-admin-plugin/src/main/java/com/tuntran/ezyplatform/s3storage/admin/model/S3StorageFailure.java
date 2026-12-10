@@ -13,6 +13,7 @@ public class S3StorageFailure {
     public static final String REASON_INVALID_CREDENTIALS = "invalidCredentials";
     public static final String REASON_INVALID_SETTINGS = "invalidSettings";
     public static final String REASON_NOT_SUPPORTED = "notSupported";
+    public static final String REASON_PRIVATE_EXPOSED = "privateExposed";
     public static final String REASON_S3_ERROR = "s3Error";
     public static final String REASON_SETTINGS_INCOMPLETE = "settingsIncomplete";
     public static final String REASON_UNREACHABLE = "unreachable";

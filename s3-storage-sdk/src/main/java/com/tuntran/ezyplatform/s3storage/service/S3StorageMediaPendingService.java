@@ -53,14 +53,20 @@ public class S3StorageMediaPendingService extends EzyLoggable {
 
     public boolean markPending(long mediaId) {
         try {
-            if (findMediaEntity(mediaId) == null) {
+            UniqueData entity = findMediaEntity(mediaId);
+            long now = clock.getAsLong();
+            if (entity == null) {
+                save(DATA_TYPE_PENDING_MEDIA, mediaId, UNIQUE_KEY_PENDING, null, 0, now, null);
+            } else if (toItem(S3StoragePendingItem.Kind.MEDIA, entity).getNextAttemptAt()
+                > now + MAX_RETRY_DELAY_MILLIS
+            ) {
                 save(
                     DATA_TYPE_PENDING_MEDIA,
                     mediaId,
                     UNIQUE_KEY_PENDING,
                     null,
-                    0,
-                    clock.getAsLong(),
+                    attemptsOf(entity),
+                    now + MAX_RETRY_DELAY_MILLIS,
                     null
                 );
             }

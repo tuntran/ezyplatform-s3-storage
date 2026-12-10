@@ -80,6 +80,18 @@ public class S3StorageMediaPendingServiceTest {
     }
 
     @Test
+    public void markPendingPullsLongBackoffInToTheCapTest() {
+        when(uniqueDataRepository.findByDataTypeAndDataIdAndUniqueKey(MEDIA_TYPE, 7L, UNIQUE_KEY))
+            .thenReturn(newEntity(1L, MEDIA_TYPE, 7L, NOW + 3_600_000L, 7, null));
+
+        assertTrue(instance.markPending(7L));
+
+        UniqueDataModel model = captureSaved();
+        assertEquals(model.getNumberValue(), BigInteger.valueOf(NOW + 300_000L));
+        assertEquals(model.getDecimalValue(), BigDecimal.valueOf(7));
+    }
+
+    @Test
     public void markPendingFailureWithRowWrittenMeanwhileIsPendingTest() {
         doThrow(new IllegalStateException("duplicate"))
             .when(uniqueDataService).saveDataMeta(any(UniqueDataModel.class));
@@ -219,9 +231,9 @@ public class S3StorageMediaPendingServiceTest {
         assertEquals(S3StorageMediaPendingService.retryDelayMillis(0), 60_000L);
         assertEquals(S3StorageMediaPendingService.retryDelayMillis(1), 60_000L);
         assertEquals(S3StorageMediaPendingService.retryDelayMillis(2), 120_000L);
-        assertEquals(S3StorageMediaPendingService.retryDelayMillis(6), 1_920_000L);
-        assertEquals(S3StorageMediaPendingService.retryDelayMillis(7), 3_600_000L);
-        assertEquals(S3StorageMediaPendingService.retryDelayMillis(1000), 3_600_000L);
+        assertEquals(S3StorageMediaPendingService.retryDelayMillis(3), 240_000L);
+        assertEquals(S3StorageMediaPendingService.retryDelayMillis(4), 300_000L);
+        assertEquals(S3StorageMediaPendingService.retryDelayMillis(1000), 300_000L);
     }
 
     @Test

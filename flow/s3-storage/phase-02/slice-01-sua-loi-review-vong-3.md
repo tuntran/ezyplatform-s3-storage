@@ -26,16 +26,13 @@ Sửa 9 lỗi Minor của review vòng 3. Chi tiết và file:line ở `flow/s3-
 - R3-7: xếp lại khoá a-z trong cả hai file messages của admin-plugin.
 - R3-8: bỏ khẳng định thời gian tuyệt đối khỏi ba test; chỉ kiểm hành vi.
 - R3-9: xoá `S3StorageMediaFiles.removeObjectsQuietly`; test dùng `removeObjects`.
-
-## Chờ quyết định (không sửa theo yêu cầu)
-- R3-1: thời gian backoff tối đa cho media hạn chế còn ở `public/`: giữ nguyên, chờ chủ nhân quyết.
-- Cache-Control của 302 và hành vi khi `PRIVATE_EXPOSED`: giữ nguyên, chờ chủ nhân quyết.
+- R3-1 (sau quyết định của chủ nhân ở lát 2.2): `MAX_RETRY_DELAY_MILLIS` giảm từ 1 giờ xuống 5 phút, nên chờ tối đa sau khi S3 hồi phục là 5 phút. `markPending` kéo dòng đã có `nextAttemptAt` xa hơn `now + 5 phút` (ví dụ dòng do bản cũ để lại) về `now + 5 phút`, giữ nguyên số lần thử. Test `retryDelayIsCappedTest` và `markPendingPullsLongBackoffInToTheCapTest`; tài liệu vi/en/architecture ghi "tối đa 5 phút".
 
 ## Còn thiếu / rủi ro
-- R3-1 như trên. Review vòng 4, PR và build bundle thuộc các lát sau.
+- Review vòng 4, PR và build bundle thuộc các lát sau.
 - Nếu `markStaleObjects` lỗi vì DB hỏng thì key chỉ được ghi log (đã nêu từ vòng 2).
 
 ## Bằng chứng
-- `mvn -B verify` xanh qua `ak host gate`: sdk 174 test, admin-plugin 101 test, web-plugin 1 test, 0 lỗi, 0 bỏ qua (gồm test tích hợp MinIO), checkstyle sạch. Log: `/tmp/s3-verify2.log`.
-- e2e MinIO `scripts/e2e-verify.sh`: 62 đạt, 0 lỗi, 0 bỏ qua (log `/tmp/s3-e2e.log`); `/settings/pending` trả `mediaCapped` và `objectsCapped`.
+- `mvn -B verify` xanh qua `ak host gate` (sau khi áp R3-1 và quyết định của chủ nhân, có MinIO chạy nên không test nào bị bỏ qua): sdk 175 test, admin-plugin 103 test, web-plugin 1 test, 0 lỗi, 0 bỏ qua, checkstyle sạch. Log: `/tmp/s3-verify4.log`.
+- e2e MinIO `scripts/e2e-verify.sh`: 63 đạt, 0 lỗi, 0 bỏ qua (log `/tmp/s3-e2e2.log`), gồm `RETRY.*` và `DM7.*` (bật/tắt, public/private).
 - commit: xem `git log` của branch `feat/s3-storage-plugin`.

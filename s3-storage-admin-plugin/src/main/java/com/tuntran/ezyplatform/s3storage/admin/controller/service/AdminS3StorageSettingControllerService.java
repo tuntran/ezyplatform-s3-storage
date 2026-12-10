@@ -24,6 +24,7 @@ import com.tvd12.ezyhttp.core.exception.HttpBadRequestException;
 import java.util.HashMap;
 import java.util.Map;
 
+import static com.tuntran.ezyplatform.s3storage.admin.model.S3StorageFailure.REASON_PRIVATE_EXPOSED;
 import static com.tuntran.ezyplatform.s3storage.admin.model.S3StorageFailure.REASON_SETTINGS_INCOMPLETE;
 import static java.util.Collections.singletonMap;
 
@@ -146,8 +147,11 @@ public class AdminS3StorageSettingControllerService extends EzyLoggable {
 
     public AdminS3StorageSettingsResponse enable() {
         requireCompleteSettings();
+        boolean privateExposed;
         try {
-            settingService.getClient().testConnection();
+            S3StorageClient client = settingService.getClient();
+            client.testConnection();
+            privateExposed = client.isPrivatePrefixReadable();
         } catch (RuntimeException e) {
             S3StorageFailure failure = AdminS3StorageFailures.of(e);
             logger.info(
@@ -156,6 +160,13 @@ public class AdminS3StorageSettingControllerService extends EzyLoggable {
                 failure.getDetail()
             );
             throw newFailureException("connection", failure);
+        }
+        if (privateExposed) {
+            logger.warn("s3 storage is not enabled, private prefix is anonymously readable");
+            throw newFailureException(
+                "privateExposed",
+                new S3StorageFailure(REASON_PRIVATE_EXPOSED, null)
+            );
         }
         try {
             settingService.enable();

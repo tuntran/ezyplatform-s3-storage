@@ -93,8 +93,10 @@ status:
   signs every request) makes `private/` public, so private, restricted and paid
   media can be read by anyone who knows a key. The page shows a warning. Remove
   that rule in the provider console, then click **Check again**. This state is
-  shown instead of **Readable**, even when `public/` is readable. Enabling the
-  plugin is not blocked.
+  shown instead of **Readable**, even when `public/` is readable. While the
+  status is this one, the plugin cannot be enabled: the switch shows an error
+  until the rule is removed. If the plugin is already enabled and a later check
+  finds `private/` exposed, it stays enabled and the page shows the warning.
 - **Not readable**: the anonymous download failed or returned other content.
 - **Unknown**: the check could not run, for example because the settings are
   incomplete or the endpoint is unreachable.
@@ -231,7 +233,7 @@ pending, and the admin server retries it (see below). Until then:
 The admin server retries pending work every minute: media whose objects could
 not be moved or deleted, and old objects that could not be deleted after a move,
 a replace or a failed upload. Work that keeps failing waits longer between
-attempts (1, 2, 4, ... minutes, at most 1 hour), and the admin log has one ERROR
+attempts (1, 2, 4, ... minutes, at most 5 minutes), and the admin log has one ERROR
 per failed attempt. Nothing is dropped; it is retried until it succeeds. Each
 run works on up to 100 media and 100 old objects and continues where the
 previous run stopped, so a few broken items never block the rest.
@@ -331,7 +333,8 @@ Notes:
   object is never updated in place.
 - The `302` from `/api/v1/media/<name>` to the public URL is sent with
   `Cache-Control: public, no-cache`, so browsers revalidate it and follow the
-  newest key. Signed redirects use `private, no-store`.
+  newest key. Signed redirects use `private, no-store`. In short, the redirect
+  itself is not cached, while the file it points to is cached for a long time.
 - Let the CDN fetch the origin anonymously. Do not give it credentials for the
   whole bucket, otherwise `private/` objects become reachable through the CDN.
 - The plugin does not purge the CDN. After a media becomes private or is
@@ -365,7 +368,7 @@ provider's documentation.
 | Media return 404 right after enabling or disabling | Wait about 15 seconds for the platform to pick up the change. While disabled, media stored only on S3 return 404. |
 | Migration shows "Missing local file" | The media row exists but its file is not in `upload/`. Nothing to copy; the media cannot be served either way. |
 | A media that is no longer public returns 404 to its owner | Its objects could not be moved out of `public/` yet, usually because the storage is unreachable or slow. The admin log has an ERROR "can not move s3 objects of media" or a WARN that the move did not finish in time. The move is retried in the background (see **Background retries** on the settings page) and on requests at most every 30 seconds; fix the connection and wait. |
-| Anonymous read is "Private media exposed" | `private/` is readable without credentials, usually because of a bucket-wide public policy or ACL, or "public bucket" switched on at the provider. Remove it, keep only the `S3StoragePublicRead` statement, and check again. |
+| Anonymous read is "Private media exposed" | `private/` is readable without credentials, usually because of a bucket-wide public policy or ACL, or "public bucket" switched on at the provider. Remove it, keep only the `S3StoragePublicRead` statement, and check again. The plugin cannot be enabled while this status shows. |
 | **Background retries** stays above zero | The storage refuses moves or deletes. Look for ERROR lines from the `s3-storage-retry` thread in the admin log. Deleting an old object that is already gone counts as done. A media whose object is missing from the bucket keeps failing (with the growing delay) until the object is restored or the media is deleted. |
 
 Development only: on macOS, start a local EzyPlatform with
