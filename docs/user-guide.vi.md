@@ -49,15 +49,16 @@ trang.
 | Secret key | Được mã hoá bằng cơ chế mã hoá setting của nền tảng khi lưu, và không bao giờ hiển thị lại, kể cả gửi về trình duyệt. Ô này luôn rỗng; nhãn **Đã lưu** cho biết đã có secret. Để trống để giữ secret key đã lưu. |
 | Truy cập kiểu path-style | Bật: `endpoint/bucket/key` (MinIO và phần lớn dịch vụ tự triển khai). Tắt: `bucket.endpoint/key` (kiểu virtual-hosted). Mặc định bật. |
 | Tiền tố | Thư mục tuỳ chọn trong bucket, ví dụ `media` hoặc `site/media`. Gồm chữ, số, `.`, `_`, `-` và `/`, không có `..`, tối đa 200 ký tự. Dấu gạch chéo ở đầu và cuối sẽ bị bỏ. |
-| Thời hạn link ký (giây) | Thời gian link ký tới tệp riêng tư còn hiệu lực, từ 1 đến 604800 (7 ngày). Mặc định 3600. |
+| Thời hạn link ký (giây) | Thời gian link ký tới tệp riêng tư còn hiệu lực, từ 60 đến 604800 (7 ngày). Mặc định 3600. Giá trị nhỏ hơn do bản cũ lưu sẽ được dùng như 60, để link không hết hạn ngay khi đồng hồ của máy chủ và dịch vụ lưu trữ lệch nhau một chút. |
 | URL công khai hoặc CDN | Tuỳ chọn. Tệp công khai được liên kết bằng URL này nối với toàn bộ key của object, ví dụ `https://cdn.example.com`. Để trống để liên kết thẳng tới endpoint và bucket. Xem [CDN](#cdn). |
 
 Hãy chọn xong bucket, endpoint và tiền tố trước khi tải media lên. Mỗi media ghi
 nhớ toàn bộ key của object, nhưng plugin luôn đọc từ bucket trong cài đặt hiện
 tại. Nếu sau này đổi sang bucket hoặc endpoint khác, media cũ trên S3 sẽ không
 mở được cho tới khi bạn tự chép object sang. Media nằm dưới tiền tố cũ vẫn mở
-được, nhưng chỉ qua link ký, và không còn được di chuyển khi đổi công khai hay
-riêng tư.
+được qua link ký. Lần tới khi media đó được cập nhật, bị xoá hoặc được thử lại,
+các object của nó sẽ được chuyển vào tiền tố hiện tại. Media bị giới hạn mà
+object không chuyển ra khỏi tiền tố cũ được thì không được phục vụ (404).
 
 ## Kiểm tra kết nối
 
@@ -137,8 +138,12 @@ Khi nền tảng giảm dung lượng ảnh lúc tải lên, bản gốc đượ
 
 Tệp tải lên từ thư viện media của admin và từ trang web đi thẳng lên S3; không
 có tệp nào nằm lại trong `upload/`. Media là công khai trừ khi người tải lên
-chọn tuỳ chọn "không công khai" của nền tảng. Giới hạn dung lượng tải lên, giới
-hạn lưu trữ và tự động giảm dung lượng ảnh của nền tảng vẫn được áp dụng.
+chọn tuỳ chọn "không công khai" của nền tảng. Tệp mới chỉ được lưu trong
+`public/` khi media đọc được ẩn danh, xem [Ai đọc được tệp](#ai-đọc-được-tệp).
+Giới hạn dung lượng tải lên, giới hạn lưu trữ và tự động giảm dung lượng ảnh của
+nền tảng vẫn được áp dụng. Giới hạn dung lượng luôn lấy từ setting giới hạn tải
+lên của nền tảng: khi plugin khác gọi luồng tải lên của nền tảng với giới hạn
+riêng nhỏ hơn, S3 Storage bỏ qua giới hạn đó và dùng setting của nền tảng.
 
 Tải lên từ trang web cần hai điều kiện nằm ngoài plugin này:
 
@@ -155,23 +160,58 @@ URL media giữ nguyên: `/api/v1/media/<tên>` ở admin và web.
 
 | Media | Phản hồi |
 |---|---|
-| Công khai, nằm trong `public/` | `302` tới URL công khai hoặc CDN của object |
-| Riêng tư, người xem có quyền | `302` tới link ký, còn hiệu lực theo thời hạn đã cài |
-| Riêng tư, người xem không có quyền | `404` (nền tảng kiểm tra quyền trước khi gọi plugin) |
+| Đọc được ẩn danh, nằm trong `public/` | `302` tới URL công khai hoặc CDN của object |
+| Mọi media khác, người xem có quyền | `302` tới link ký, còn hiệu lực theo thời hạn đã cài |
+| Người xem không có quyền | `404` (nền tảng kiểm tra quyền trước khi gọi plugin) |
+| Không đọc được ẩn danh nhưng object vẫn nằm trong `public/` và lúc này chưa chuyển được | `404` cho tới khi chuyển xong; plugin không bao giờ cấp link ký cho object trong `public/`, vì link đó cũng để lộ URL công khai |
 | Chưa có trên S3 | Phục vụ từ `upload/` như trước, xem [Đọc dự phòng từ local](#đọc-dự-phòng-từ-local) |
 
 Mở URL của object riêng tư mà không có chữ ký sẽ bị dịch vụ lưu trữ từ chối.
 
+### Ai đọc được tệp
+
+Ai biết URL đều đọc được object trong `public/`, nên chỉ media mà trang web cho
+khách ẩn danh xem mới được lưu ở đó. Một media **đọc được ẩn danh** khi thoả cả
+bốn điều kiện:
+
+- media công khai (không tick ô "không công khai");
+- trạng thái của media là trạng thái trang web cho xem công khai: `ADDED`, cộng
+  các trạng thái liệt kê trong setting `web_additional_public_media_statuses` của
+  nền tảng;
+- media không bị giới hạn cho chủ sở hữu ("chỉ chủ sở hữu được truy cập");
+- media không yêu cầu thanh toán.
+
+Object của mọi media khác nằm trong `private/` và được phục vụ bằng link ký cho
+người xem mà nền tảng cho phép. Gồm media riêng tư, đã loại bỏ, đã lưu trữ, được
+bảo vệ, media chỉ chủ sở hữu được xem, và media phải trả phí.
+
 ### Công khai và riêng tư
 
-Đổi một media giữa công khai và riêng tư (ô "không công khai" trong chi tiết
-media, hoặc thao tác public/unpublic ở admin và web) sẽ chuyển các object của nó
-sang thư mục còn lại với phiên bản mới, rồi xoá object cũ. Media chuyển sang
-riêng tư thì không còn đọc được ở URL công khai cũ. Nếu việc chuyển thất bại (ví
-dụ dịch vụ lưu trữ đang ngừng), nền tảng vẫn lưu trạng thái mới, object giữ
-nguyên chỗ cũ, và media chỉ được phục vụ qua link ký. Cho tới khi lần cập nhật
-tiếp theo của media đó chuyển lại, object lẽ ra đã riêng tư vẫn đọc được ở URL
-công khai cũ.
+Plugin chuyển các object của media sang thư mục còn lại, với phiên bản mới, mỗi
+khi khả năng đọc ẩn danh của media thay đổi, rồi xoá object cũ:
+
+- đổi giữa công khai và riêng tư (ô "không công khai" trong chi tiết media, hoặc
+  thao tác public/unpublic ở admin và web);
+- lưu chi tiết media, thao tác này lưu cả "chỉ chủ sở hữu được truy cập" và "yêu
+  cầu thanh toán";
+- xoá lần đầu (đã loại bỏ) và khôi phục;
+- thay thế tệp và chuyển tệp local lên S3.
+
+Media không còn đọc được ẩn danh thì không còn đọc được ở URL công khai cũ.
+
+Nếu việc chuyển thất bại (ví dụ dịch vụ lưu trữ đang ngừng), nền tảng vẫn lưu
+thay đổi và object giữ nguyên chỗ cũ. Plugin ghi media đó vào danh sách chờ, và
+máy chủ admin thử lại các media đang chờ mỗi phút cho tới khi chuyển xong. Trong
+lúc đó:
+
+- object vẫn đọc được ở URL công khai cũ;
+- người xem có quyền nhận `404` thay vì link, vì object còn nằm trong `public/`.
+  Plugin thử chuyển lại ở mỗi yêu cầu như vậy.
+
+Cờ do plugin khác đổi mà không qua cập nhật media (ví dụ plugin thanh toán đánh
+dấu media phải trả phí trực tiếp) không kích hoạt việc chuyển. Object sẽ được
+chuyển ở lần tải xuống kế tiếp của người xem có quyền, hoặc ở lần cập nhật media
+kế tiếp. Trước đó object vẫn đọc được ở URL công khai.
 
 ### Thay thế
 
@@ -183,9 +223,17 @@ media đã thay thế của nền tảng đang bật; khi đó object cũ đư�
 ### Xoá
 
 Nền tảng xoá media theo hai bước. Lần xoá đầu đánh dấu media là đã loại bỏ và
-giữ nguyên tệp. Lần xoá thứ hai, được phép khi cài đặt của nền tảng cho xoá vĩnh
-viễn media, sẽ xoá media cùng các object của nó (kể cả object `original_*` và
-`replaced_*` được giữ) khỏi S3.
+giữ nguyên tệp; plugin chuyển object của media công khai sang `private/`, nên URL
+công khai của nó không còn dùng được. Khôi phục media thì object được chuyển
+lại. Lần xoá thứ hai, được phép khi cài đặt của nền tảng cho xoá vĩnh viễn media,
+sẽ xoá media cùng các object của nó (kể cả object `original_*` và `replaced_*`
+được giữ) khỏi S3. Giống nền tảng, plugin cũng xoá tệp chính của media trong
+`upload/` nếu tệp đó vẫn còn, ví dụ media đã được chuyển lên S3 hoặc media local
+được thay thế sau khi bật S3 Storage. Các tệp local khác (`original_*`,
+`replaced_*`) được giữ nguyên, như nền tảng vẫn làm.
+
+Nếu S3 từ chối xoá một object, plugin giữ lại key object của media và máy chủ
+admin thử xoá lại mỗi phút cho tới khi mọi object đều đã xoá.
 
 Media bị xoá khi S3 Storage đang tắt sẽ do nơi lưu đang dùng lúc đó xử lý, nên
 object trên S3 của chúng vẫn nằm lại trong bucket.
@@ -277,6 +325,7 @@ liệu của nhà cung cấp.
 | Tải lên từ web bị từ chối với `fileUpload: disabled` | Đặt `resources.upload.enable=true` trong `web/settings/config.properties` rồi khởi động lại web. |
 | Media trả 404 ngay sau khi bật hoặc tắt | Chờ khoảng 15 giây để nền tảng nhận thay đổi. Khi đang tắt, media chỉ có trên S3 trả 404. |
 | Quá trình chuyển báo "Thiếu tệp local" | Media có trong cơ sở dữ liệu nhưng tệp không có trong `upload/`. Không có gì để chép; media này vốn cũng không mở được. |
+| Media không còn công khai trả 404 cho cả chủ sở hữu | Object của nó chưa chuyển ra khỏi `public/` được, thường do không kết nối được tới dịch vụ lưu trữ. Log admin có dòng ERROR "can not move s3 objects of media". Việc chuyển được thử lại mỗi phút và ở mỗi yêu cầu; hãy sửa kết nối rồi chờ một phút. |
 
 Chỉ dành cho môi trường phát triển: trên macOS, hãy chạy EzyPlatform local với
 `JAVA_TOOL_OPTIONS=-Djava.awt.headless=true`, nếu không bước giảm dung lượng ảnh
@@ -298,3 +347,5 @@ Không hỗ trợ:
 - "Giảm dung lượng tệp" thủ công với media đã nằm trên S3: nền tảng chỉ giảm tệp
   local trong `upload/`, nên object trên S3 không đổi. Giảm dung lượng tự động
   lúc tải lên vẫn hoạt động.
+- Giới hạn dung lượng tải lên do plugin gọi truyền vào: tải lên luôn dùng setting
+  giới hạn tải lên của nền tảng.

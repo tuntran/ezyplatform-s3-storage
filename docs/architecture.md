@@ -9,8 +9,17 @@
   `@EzySingleton` mỏng nối với bean của core admin hoặc web. Riêng admin có
   trang cài đặt, API cài đặt và quá trình chuyển tệp local.
 - Plugin cắm vào core qua `MediaUpDownloader` (tên `s3-storage`, được chọn bằng
-  setting `ezyplatform_media_up_down_loader_name`) và `MediaUpdatedEventHandler`
-  (chuyển object khi đổi công khai hay riêng tư). Không sửa core.
+  setting `ezyplatform_media_up_down_loader_name`), `MediaUpdatedEventHandler` và
+  `MediaRemovedEventHandler` (chuyển object khi khả năng đọc ẩn danh của media
+  thay đổi). Không sửa core.
+- Object chỉ nằm trong `public/` khi media "đọc được ẩn danh": công khai, trạng
+  thái thuộc nhóm trạng thái công khai của web (`ADDED` cộng
+  `web_additional_public_media_statuses`), không giới hạn cho chủ sở hữu và không
+  yêu cầu thanh toán. Mọi media khác nằm trong `private/`.
+- Tải xuống không bao giờ cấp link cho object còn trong `public/` của media không
+  đọc được ẩn danh: plugin thử chuyển ngay, không được thì trả 404.
+- Việc chuyển hoặc xoá object thất bại được ghi vào `ezy_unique_data`
+  (`s3_storage_pending_media`) và được một luồng nền ở admin thử lại mỗi phút.
 - Mỗi media trên S3 có một dòng `ezy_unique_data` với khoá
   `s3_storage_object_key`. Không có dòng này thì media được coi là local và đọc
   từ `upload/` như core.
@@ -39,7 +48,9 @@ independently.
 | Extension point | Used for | Owner in this repo |
 |---|---|---|
 | `org.youngmonkeys.ezyplatform.media.MediaUpDownloader` | Upload, replace, download, delete and media details. The core collects every singleton implementation and uses the one named by setting `ezyplatform_media_up_down_loader_name`. `getName()` returns `s3-storage`. Upload-from-URL and file size reduction are not implemented, so the core keeps its local behaviour for them. | `S3StorageMediaUpDownloader` (sdk), `AdminS3StorageMediaUpDownloader`, `WebS3StorageMediaUpDownloader` |
-| `org.youngmonkeys.ezyplatform.event.MediaUpdatedEventHandler` | React to public/private changes; the core fires `MediaUpdatedEvent` from media updates and the public/unpublic endpoints. | `S3StorageMediaUpdatedEventHandler` (sdk) and its admin and web subclasses |
+| `org.youngmonkeys.ezyplatform.event.MediaUpdatedEventHandler` | React to readability changes; the core fires `MediaUpdatedEvent` from media updates (including the owner-only and payment flags), status changes and restore, and the public/unpublic endpoints. | `S3StorageMediaUpdatedEventHandler` (sdk) and its admin and web subclasses |
+| `org.youngmonkeys.ezyplatform.event.MediaRemovedEventHandler` | The first delete sets the status to `REMOVED` and fires `MediaRemovedEvent`; the objects then move to `private/`. After a permanent delete the media row is gone and the handler does nothing. | `S3StorageMediaRemovedEventHandler` (sdk) and its admin and web subclasses |
+| `org.youngmonkeys.ezyplatform.manager.MediaStatusManager` | Which statuses the web shows anonymously. Web uses the core `WebMediaStatusManager`; admin builds a `MediaStatusManager` on the same web setting key, so both processes agree. | `WebS3StorageMediaAccess`, `AdminS3StorageMediaAccess` |
 | `MutableSettingService` encryption (`setPasswordValue`, `getDecryptionValue`) | Store the secret key encrypted; it is decrypted only inside the server. | `S3StorageSettingService` |
 | `UniqueDataService` / `ezy_unique_data` | Per-media object key and metadata, with data type = the core media table. | `S3StorageMediaObjectService` |
 | `MediaControllerService` (http-sdk) | Reused for the steps the core skips when a plugin accepts the upload: disk usage check, image reduction, original-name handling, reduction metadata. | called from `S3StorageMediaUpDownloader` |
@@ -53,7 +64,11 @@ Core facts the design relies on (verified against SDK 0.0.2 sources):
 - The core runs access checks before calling `download`; a denied request
   never reaches the plugin and becomes a 404.
 - The core calls `delete` only for a permanent delete (status already removed
-  and permanent deletion allowed).
+  and permanent deletion allowed), after it has deleted the media row.
+- The web serves a media anonymously only when it is public, its status is a
+  web public status, it is not owner-only and no `CheckMediaAccessEvent` handler
+  (for example a payment plugin) is involved. A viewer the core lets through for
+  any other reason must never receive a URL that anyone else could reuse.
 - The core caches the selected up-downloader name for about 15 seconds.
 
 ## Flows
@@ -73,14 +88,25 @@ sequenceDiagram
     P->>P: fileUpload enabled? disk usage check
     P->>P: write temp file, core image reduction
     P->>S: put object(s) under new version key
-    P->>D: add/replace media row, reduction + original name metas
-    P->>D: save s3_storage_object_key
+    P->>D: add/replace media row
+    P->>D: per-media lock: reduction + original name metas, s3_storage_object_key
+    P->>S: per-media lock: sync visibility (move if readability changed meanwhile)
     P->>C: fire MediaUploadedEvent / MediaReplacedEvent
     P->>B: 200 + media JSON (same as core)
     P->>S: replace only: delete obsolete keys (unless keep-replaced)
 ```
 
+- Add stores under `public/` unless "not public" was ticked (a new media is
+  `ADDED` with no owner-only or payment flag). Replace re-reads the media and
+  stores under `public/` only when it is anonymously readable.
+- The key is saved and visibility synced under the same per-media lock that the
+  visibility sync uses, and the sync runs after the save. A public/private
+  switch that lands during the upload is therefore applied to the new object.
 - Temp files live under `${java.io.tmpdir}/s3-storage/` and are always removed.
+  The temp folder is deleted right after `MediaUploadedEvent` and
+  `MediaReplacedEvent` handlers return, so `mediaFilePath` in those events is
+  only valid inside a synchronous handler; an asynchronous consumer must copy
+  the file first.
 - If saving to the database fails, the stored objects are removed and an added
   media row is rolled back.
 - With keep-replaced on, the old key is kept as an extra key and the core
@@ -98,21 +124,35 @@ sequenceDiagram
     C->>P: download(args)
     alt no s3_storage_object_key
         P->>B: stream file from upload/ (local fallback)
-    else media public and key under <prefix>/public/
+    else anonymously readable and key under <prefix>/public/
         P->>B: 302 public or CDN URL, Cache-Control public, no-cache
+    else not readable and key not under <prefix>/private/
+        P->>P: sync visibility now (records pending on failure)
+        P->>B: 302 presigned GET if the key is now private, else 404
     else otherwise
         P->>B: 302 presigned GET, Cache-Control private, no-store
     end
 ```
 
 The requested name selects the main key or an extra key (`original_*`, kept
-`replaced_*`). The public URL is used only when both the media flag and the key
-location say public, so a half-finished move never exposes a private media.
+`replaced_*`). The public URL is used only when the media is anonymously
+readable and the key is under `public/`. A presigned URL is never issued for a
+key under `public/` (or under another prefix) of a media that is not anonymously
+readable: with path-style addressing, dropping the query string of such a URL
+gives the anonymous public URL. `MediaDownloadEvent` is fired only when a
+redirect is actually sent.
 
 ### Public/private switch
 
+"Anonymously readable" is one predicate, `S3StorageMediaAccess.isAnonymouslyReadable`:
+`publicMedia` and a web public status (`ADDED` plus
+`web_additional_public_media_statuses`) and not `accessToOwnerOnly` and not
+`paymentRequired`. Upload, replace, migration, the visibility sync and the
+download choice all use it.
+
 `S3StorageMediaVisibilityService.syncVisibility` runs from the
-`MediaUpdatedEvent` handler:
+`MediaUpdatedEvent` and `MediaRemovedEvent` handlers, after add and replace,
+after migration, from the download check and from the retry scheduler:
 
 ```mermaid
 sequenceDiagram
@@ -121,26 +161,64 @@ sequenceDiagram
     participant S as S3
     participant D as Database
     H->>V: syncVisibility(mediaId)
-    V->>D: re-read media + stored key (per-media lock)
-    V->>V: keys whose public/private segment differs from media flag
-    V->>S: copy each to the other folder, one new shared version
-    V->>D: re-check key unchanged, save new key, re-check again
-    V->>S: delete old objects
+    loop up to 4 rounds, per-media lock
+        V->>D: re-read stored key + media + owner-only + payment flags
+        V->>V: keys not under the folder the predicate asks for
+        V->>S: copy each to that folder, one new version per old folder
+        V->>D: re-check key unchanged, save new key, re-check again
+        V->>S: delete old objects
+    end
 ```
 
 - It compares state, not the event payload, so it is idempotent and repairs a
-  previous failure on the next update.
+  previous failure on the next run.
+- After a move it reads the key and the media again and repeats until both
+  agree (at most 4 rounds), so a flag change that commits during a move is
+  followed. Admin and web are separate processes and the lock is per process;
+  a cross-process race that still ends inconsistent is caught by the download
+  check and the retry scheduler.
 - It runs even when another up-downloader is active, because object visibility
-  must follow the media flag.
-- On failure, the copies are removed, the old key is kept, an ERROR is logged
-  and the core request still succeeds.
-- Keys outside the current prefix are left alone.
+  must follow the media.
+- Keys under another prefix (the prefix setting changed) are moved into the
+  current prefix layout, `<prefix>/<public|private>/<media folder>/<version>/<name>`.
+- On failure, the copies are removed, the old key is kept, an ERROR is logged,
+  the media is recorded as pending, and the core request still succeeds.
+- If the old objects cannot be deleted after a successful move, an ERROR with
+  the keys is logged; those objects are not tracked further.
+- Flags changed without a `MediaUpdatedEvent` (a plugin writing the payment or
+  owner-only meta directly) are only picked up by the next update, download or
+  retry of that media.
+
+### Pending work and retries
+
+`S3StorageMediaPendingService` records a media whose move or permanent delete
+failed as one `ezy_unique_data` row: data type `s3_storage_pending_media`, data
+id = media id, unique key `s3_storage_pending`, number value = time recorded.
+Admin and web both write it. `AdminS3StoragePendingRetryService` runs on one
+daemon thread (`s3-storage-retry`) in the admin process, every 60 seconds, and
+takes up to 100 rows per run. It skips the run while the settings have no
+connection information. For each media, under the per-media lock:
+
+- media still exists: `syncVisibility`;
+- media is gone (permanent delete failed): remove every stored key, then the
+  `s3_storage_object_key` row.
+
+The pending row is deleted only when that succeeded, and only if it was not
+recorded again after the retry started. Failures are logged at ERROR and retried
+on the next run.
 
 ### Delete
 
-`delete` removes every key of the media (main and extra) and then the
-`s3_storage_object_key` row. Media without a key are deleted from `upload/` like
-the core.
+`delete` removes every key of the media (main and extra) under the per-media
+lock and then the `s3_storage_object_key` row. If any object cannot be removed,
+the row is kept and the media is recorded as pending, so the retry scheduler can
+still find the keys after the core has deleted the media row. Like the core,
+`delete` also deletes the media's main file from `upload/` when it exists (a
+migrated media, or a local media replaced after enabling); media without a key
+are deleted from `upload/` only.
+
+The first delete is not a plugin call: the core sets the status to `REMOVED`
+and fires `MediaRemovedEvent`, and the handler moves the objects to `private/`.
 
 ### Migration
 
@@ -152,9 +230,12 @@ synchronously. It pages all media by ascending id and calls
 - link media (with a URL) and media that already have a key are skipped;
 - a missing local file is counted as missing;
 - otherwise the main file plus local `original_*` and kept `replaced_*` files are
-  uploaded into one new version folder, the key is saved, then visibility is
-  synced. If a key appeared or the media was deleted meanwhile, its own objects
-  are removed.
+  uploaded into one new version folder (under `public/` only when the media is
+  anonymously readable), the key is saved, then visibility is synced. If a key
+  appeared or the media was deleted meanwhile, its own objects are removed. The
+  re-check and the save are not under the per-media lock, so a web replace that
+  commits in that window can be overwritten by the migrated copy; the window is
+  a few milliseconds and only exists while a migration runs.
 
 Local files are only read. Progress is saved to a setting at most once per
 second and at the end. A saved running state without a live run (admin
@@ -169,7 +250,8 @@ restarted) is reported as stopped and interrupted and can be started again.
 | Setting | `s3_storage_previous_media_up_down_loader_name` | Up-downloader name active before enabling, restored on disable |
 | Setting | `s3_storage_migration_progress` | Migration progress JSON |
 | Core setting | `ezyplatform_media_up_down_loader_name` | Set to `s3-storage` while enabled |
-| `ezy_unique_data` | data type = core media table, unique key `s3_storage_object_key` | Text value: current object key. Metadata JSON: `extraKeys` (name to key), `width`, `height` |
+| `ezy_unique_data` | data type = core media table, unique key `s3_storage_object_key` | Text value: current object key. Metadata JSON: `extraKeys` (name to key), `width`, `height`. Kept after a permanent delete while its objects could not be removed. |
+| `ezy_unique_data` | data type `s3_storage_pending_media`, data id = media id, unique key `s3_storage_pending` | Media whose move or delete must be retried; number value = time recorded (ms) |
 
 Object key layout: `<prefix>/<public|private>/<media folder>/<version>/<name>`,
 version `yyyyMMddHHmmssSSS-<8 random hex>` in UTC. Builders and parsers are in
@@ -189,7 +271,8 @@ Values live in `S3StorageConstants` and `S3StorageCacheControls`.
 
 Server-side caches: settings and the S3 client are reused per process and
 reloaded when the settings' last-update time changes (checked at most every 5
-seconds). The core caches the selected up-downloader name for about 15
+seconds). A replaced client is closed 10 minutes later, at the next settings
+check, so requests still using it can finish. The core caches the selected up-downloader name for about 15
 seconds, which is why enabling or disabling takes effect with a short delay.
 
 ## Bundling
@@ -218,7 +301,13 @@ seconds, which is why enabling or disabling takes effect with a short delay.
 | MinIO integration tests | `*IntegrationTest` classes in the sdk and admin modules | MinIO from `docker-compose.yml` on `127.0.0.1:9100`. Endpoint and credentials can be overridden with `S3_STORAGE_TEST_ENDPOINT`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`. Each test creates its own bucket. |
 | End to end | `scripts/e2e-verify.sh` | A running EzyPlatform test copy (admin and web) with the plugin installed and configured, MinIO in Docker, `bash`, `curl`, `python3`, `docker`. Configuration variables are documented at the top of the script. |
 
-Known gaps: the web module has no unit tests of its own (its classes are thin
-and are covered by the end-to-end script); the admin settings API controller
-and the visibility event handler are covered by the end-to-end script rather
-than unit tests; real AWS, R2 and Wasabi are not tested.
+The end-to-end script also checks the access rules (removed, restored and
+owner-only media, and a flag changed in the database without an event) and the
+retry: it stops the MinIO container, makes a media private, checks that the
+media is not served, starts MinIO and waits for the scheduler to move the
+object.
+
+Known gaps: the web module only has a unit test for its access predicate wiring
+(its other classes are thin and are covered by the end-to-end script); the admin
+settings API controller is covered by the end-to-end script rather than unit
+tests; real AWS, R2 and Wasabi are not tested.

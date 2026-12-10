@@ -49,15 +49,17 @@ save. Saved changes reach admin and web within a few seconds without a restart.
 | Secret key | Stored encrypted with the platform setting encryption and never shown again, not even to the browser. The field is always empty; a **Saved** badge shows that one is stored. Leave it blank to keep the saved secret. |
 | Path-style access | On: `endpoint/bucket/key` (MinIO and most self-hosted services). Off: `bucket.endpoint/key` (virtual-hosted style). On by default. |
 | Prefix | Optional folder inside the bucket, for example `media` or `site/media`. Letters, digits, `.`, `_`, `-` and `/`, no `..`, up to 200 characters. Leading and trailing slashes are removed. |
-| Signed link expiry (seconds) | How long a signed link to a private file stays valid, from 1 to 604800 (7 days). Default 3600. |
+| Signed link expiry (seconds) | How long a signed link to a private file stays valid, from 60 to 604800 (7 days). Default 3600. A shorter value saved by an older version is used as 60, so links are not dead on arrival when the server and the storage clocks differ slightly. |
 | Public or CDN base URL | Optional. Public files are linked as this URL followed by the full object key, for example `https://cdn.example.com`. Leave blank to link to the endpoint and bucket directly. See [CDN](#cdn). |
 
 Choose the bucket, endpoint and prefix before you upload media. Each media file
 remembers its full object key, but the plugin always reads from the bucket in
 the current settings. Moving to another bucket or endpoint later makes existing
 S3 media unreachable until you copy the objects yourself. Media stored under an
-old prefix keep working, but they are served through signed links only and are
-no longer moved when their visibility changes.
+old prefix keep working through signed links. The next time such a media is
+updated, deleted or retried, its objects are moved into the current prefix. A
+restricted media whose object cannot be moved out of the old prefix is not
+served at all (404).
 
 ## Test connection
 
@@ -137,8 +139,12 @@ When the platform reduces an image on upload, the original is kept as
 
 Uploads from the admin media library and from the web site go straight to S3;
 no file is left in `upload/`. Media are public unless the uploader ticks the
-platform's "not public" option. The platform's upload size limit, storage limit
-and automatic image reduction still apply.
+platform's "not public" option. A new file is stored under `public/` only when
+the media is anonymously readable, see [Who can read a file](#who-can-read-a-file).
+The platform's upload size limit, storage limit and automatic image reduction
+still apply. The size limit always comes from the platform's upload size
+setting: when another plugin calls the platform upload with its own smaller
+limit, S3 Storage ignores that limit and uses the platform setting.
 
 Web uploads need two things outside this plugin:
 
@@ -155,24 +161,59 @@ Media URLs stay the same: `/api/v1/media/<name>` on admin and web.
 
 | Media | Response |
 |---|---|
-| Public, stored under `public/` | `302` to the public or CDN URL of the object |
-| Private, viewer has permission | `302` to a signed link valid for the configured expiry |
-| Private, viewer has no permission | `404` (the platform checks permission before the plugin runs) |
+| Anonymously readable, stored under `public/` | `302` to the public or CDN URL of the object |
+| Any other media, viewer has permission | `302` to a signed link valid for the configured expiry |
+| Viewer has no permission | `404` (the platform checks permission before the plugin runs) |
+| Not anonymously readable, but its object is still under `public/` and cannot be moved now | `404` until the move succeeds; a signed link is never issued for an object under `public/`, because it would also reveal the public URL |
 | Not on S3 yet | Served from `upload/` like before, see [Local fallback](#local-fallback) |
 
 Opening a private object's URL without the signature is refused by the storage
 service.
 
+### Who can read a file
+
+Objects under `public/` can be read by anyone who knows the URL, so only media
+that the web site would show to an anonymous visitor are stored there. A media
+is **anonymously readable** when all of these hold:
+
+- it is public (the "not public" box is not ticked);
+- its status is one the web site shows publicly: `ADDED`, plus any status listed
+  in the platform setting `web_additional_public_media_statuses`;
+- it is not limited to its owner ("access to owner only");
+- it does not require payment.
+
+The objects of every other media are kept under `private/` and served through
+signed links to viewers the platform lets through. This covers private, removed,
+archived and protected media, media limited to their owner, and paid media.
+
 ### Public and private
 
-Switching a media between public and private (the "not public" box in the media
-details, or the public/unpublic actions in admin and web) moves its objects to
-the other folder under a new version and deletes the old objects. A media made
-private stops being readable at its old public URL. If the move fails (for
-example the storage is down), the platform still saves the new flag, the
-objects stay where they were, and the media is served only through signed
-links. Until the next update of that media retries the move, an object that
-should have become private is still readable at its old public URL.
+The plugin moves a media's objects to the other folder, under a new version,
+whenever its readability changes, and then deletes the old objects:
+
+- switching between public and private (the "not public" box in the media
+  details, or the public/unpublic actions in admin and web);
+- saving the media details, which also saves "access to owner only" and
+  "payment required";
+- deleting it the first time (removed) and restoring it;
+- replacing its file and migrating it.
+
+A media that stops being anonymously readable is no longer readable at its old
+public URL.
+
+If a move fails (for example the storage is down), the platform still saves the
+change and the objects stay where they were. The plugin records the media as
+pending, and the admin server retries pending media every minute until the move
+succeeds. Until then:
+
+- the object is still readable at its old public URL;
+- viewers with permission get `404` instead of a link, because the object is
+  still under `public/`. The plugin tries the move again on each such request.
+
+Flags that another plugin changes without a media update (for example a payment
+plugin that marks a media as paid directly) do not trigger a move. The object
+moves on the next download by a viewer with permission, or on the next update of
+the media. Until then it stays readable at its public URL.
 
 ### Replace
 
@@ -184,9 +225,18 @@ still reachable by its `replaced_...` name.
 ### Delete
 
 The platform deletes media in two steps. The first delete marks the media as
-removed and keeps its files. The second delete, allowed when permanent deletion
-of media is enabled in the platform settings, removes the media and its objects
-(including `original_*` and kept `replaced_*` objects) from S3.
+removed and keeps its files; the plugin moves the objects of a public media to
+`private/`, so its public URL stops working. Restoring the media moves them back.
+The second delete, allowed when permanent deletion of media is enabled in the
+platform settings, removes the media and its objects (including `original_*`
+and kept `replaced_*` objects) from S3. Like the platform, it also deletes the
+media's main file in `upload/` when one is still there, for example a media
+that was migrated or a local media that was replaced after S3 Storage was
+enabled. Other local files (`original_*`, `replaced_*`) are left in place, as
+the platform does.
+
+If S3 refuses to delete an object, the plugin keeps the media's object keys and
+the admin server retries the delete every minute until every object is gone.
 
 Media deleted while S3 Storage is disabled are handled by the storage active at
 that time, so their S3 objects stay in the bucket.
@@ -282,6 +332,7 @@ provider's documentation.
 | Web upload rejected with `fileUpload: disabled` | Set `resources.upload.enable=true` in `web/settings/config.properties` and restart web. |
 | Media return 404 right after enabling or disabling | Wait about 15 seconds for the platform to pick up the change. While disabled, media stored only on S3 return 404. |
 | Migration shows "Missing local file" | The media row exists but its file is not in `upload/`. Nothing to copy; the media cannot be served either way. |
+| A media that is no longer public returns 404 to its owner | Its objects could not be moved out of `public/` yet, usually because the storage is unreachable. The admin log has an ERROR "can not move s3 objects of media". The move is retried every minute and on each request; fix the connection and wait a minute. |
 
 Development only: on macOS, start a local EzyPlatform with
 `JAVA_TOOL_OPTIONS=-Djava.awt.headless=true`, otherwise the platform's image
@@ -304,3 +355,5 @@ Not supported:
 - Manual "reduce file size" on a media already on S3: the platform only reduces
   the local file in `upload/`, so the S3 object is not changed. Automatic
   reduction during upload works.
+- A maximum upload size passed by a calling plugin: uploads always use the
+  platform's upload size setting.
