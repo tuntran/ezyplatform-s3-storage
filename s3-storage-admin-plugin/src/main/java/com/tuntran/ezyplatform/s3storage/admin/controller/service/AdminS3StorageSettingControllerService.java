@@ -6,8 +6,10 @@ import com.tuntran.ezyplatform.s3storage.admin.model.S3StorageFailure;
 import com.tuntran.ezyplatform.s3storage.admin.model.S3StoragePublicReadStatus;
 import com.tuntran.ezyplatform.s3storage.admin.request.AdminSaveS3StorageSettingsRequest;
 import com.tuntran.ezyplatform.s3storage.admin.response.AdminS3StorageConnectionResponse;
+import com.tuntran.ezyplatform.s3storage.admin.response.AdminS3StoragePendingResponse;
 import com.tuntran.ezyplatform.s3storage.admin.response.AdminS3StoragePublicReadResponse;
 import com.tuntran.ezyplatform.s3storage.admin.response.AdminS3StorageSettingsResponse;
+import com.tuntran.ezyplatform.s3storage.admin.service.AdminS3StorageMediaPendingService;
 import com.tuntran.ezyplatform.s3storage.admin.service.AdminS3StorageSettingService;
 import com.tuntran.ezyplatform.s3storage.admin.util.AdminS3StorageFailures;
 import com.tuntran.ezyplatform.s3storage.admin.validator.AdminS3StorageSettingsValidator;
@@ -28,18 +30,23 @@ import static java.util.Collections.singletonMap;
 @EzySingleton
 public class AdminS3StorageSettingControllerService extends EzyLoggable {
 
+    public static final int MAX_PENDING_COUNT = 10000;
+
     private final AdminS3StorageSettingService settingService;
+    private final AdminS3StorageMediaPendingService pendingService;
     private final AdminS3StorageSettingsValidator settingsValidator;
     private final AdminS3StorageRequestToModelConverter requestToModelConverter;
     private final AdminS3StorageModelToResponseConverter modelToResponseConverter;
 
     public AdminS3StorageSettingControllerService(
         AdminS3StorageSettingService settingService,
+        AdminS3StorageMediaPendingService pendingService,
         AdminS3StorageSettingsValidator settingsValidator,
         AdminS3StorageRequestToModelConverter requestToModelConverter,
         AdminS3StorageModelToResponseConverter modelToResponseConverter
     ) {
         this.settingService = settingService;
+        this.pendingService = pendingService;
         this.settingsValidator = settingsValidator;
         this.requestToModelConverter = requestToModelConverter;
         this.modelToResponseConverter = modelToResponseConverter;
@@ -92,14 +99,16 @@ public class AdminS3StorageSettingControllerService extends EzyLoggable {
             );
         }
         try {
-            boolean readable = settingService.getClient().isPublicPrefixReadable();
-            return modelToResponseConverter.toPublicReadResponse(
-                readable
+            S3StorageClient client = settingService.getClient();
+            S3StoragePublicReadStatus status = client.isPrivatePrefixReadable()
+                ? S3StoragePublicReadStatus.PRIVATE_EXPOSED
+                : client.isPublicPrefixReadable()
                     ? S3StoragePublicReadStatus.READABLE
-                    : S3StoragePublicReadStatus.NOT_READABLE,
-                publicPrefix,
-                null
-            );
+                    : S3StoragePublicReadStatus.NOT_READABLE;
+            if (status == S3StoragePublicReadStatus.PRIVATE_EXPOSED) {
+                logger.warn("s3 storage private prefix is anonymously readable");
+            }
+            return modelToResponseConverter.toPublicReadResponse(status, publicPrefix, null);
         } catch (RuntimeException e) {
             S3StorageFailure failure = AdminS3StorageFailures.of(e);
             logger.info(
@@ -113,6 +122,10 @@ public class AdminS3StorageSettingControllerService extends EzyLoggable {
                 failure
             );
         }
+    }
+
+    public AdminS3StoragePendingResponse getPending() {
+        return modelToResponseConverter.toResponse(pendingService.count(MAX_PENDING_COUNT));
     }
 
     public AdminS3StoragePublicReadResponse makePublicReadable() {

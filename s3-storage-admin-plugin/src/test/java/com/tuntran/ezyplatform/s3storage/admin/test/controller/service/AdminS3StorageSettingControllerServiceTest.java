@@ -5,12 +5,15 @@ import com.tuntran.ezyplatform.s3storage.admin.converter.AdminS3StorageModelToRe
 import com.tuntran.ezyplatform.s3storage.admin.converter.AdminS3StorageRequestToModelConverter;
 import com.tuntran.ezyplatform.s3storage.admin.request.AdminSaveS3StorageSettingsRequest;
 import com.tuntran.ezyplatform.s3storage.admin.response.AdminS3StorageConnectionResponse;
+import com.tuntran.ezyplatform.s3storage.admin.response.AdminS3StoragePendingResponse;
 import com.tuntran.ezyplatform.s3storage.admin.response.AdminS3StoragePublicReadResponse;
 import com.tuntran.ezyplatform.s3storage.admin.response.AdminS3StorageSettingsResponse;
+import com.tuntran.ezyplatform.s3storage.admin.service.AdminS3StorageMediaPendingService;
 import com.tuntran.ezyplatform.s3storage.admin.service.AdminS3StorageSettingService;
 import com.tuntran.ezyplatform.s3storage.admin.validator.AdminS3StorageSettingsValidator;
 import com.tuntran.ezyplatform.s3storage.client.S3StorageClient;
 import com.tuntran.ezyplatform.s3storage.client.S3StorageException;
+import com.tuntran.ezyplatform.s3storage.model.S3StoragePendingCount;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageSettings;
 import com.tvd12.ezyhttp.core.exception.HttpBadRequestException;
 import org.mockito.ArgumentCaptor;
@@ -36,18 +39,21 @@ import static org.testng.Assert.fail;
 public class AdminS3StorageSettingControllerServiceTest {
 
     private AdminS3StorageSettingService settingService;
+    private AdminS3StorageMediaPendingService pendingService;
     private S3StorageClient client;
     private AdminS3StorageSettingControllerService service;
 
     @BeforeMethod
     public void setUp() {
         settingService = mock(AdminS3StorageSettingService.class);
+        pendingService = mock(AdminS3StorageMediaPendingService.class);
         client = mock(S3StorageClient.class);
         when(settingService.getClient()).thenReturn(client);
         when(settingService.getSettings()).thenReturn(completeSettings(true));
         when(settingService.hasSecretKey()).thenReturn(true);
         service = new AdminS3StorageSettingControllerService(
             settingService,
+            pendingService,
             new AdminS3StorageSettingsValidator(),
             new AdminS3StorageRequestToModelConverter(),
             new AdminS3StorageModelToResponseConverter()
@@ -145,6 +151,39 @@ public class AdminS3StorageSettingControllerServiceTest {
         AdminS3StoragePublicReadResponse unknown = service.checkPublicRead();
         assertEquals(unknown.getStatus(), "UNKNOWN");
         assertEquals(unknown.getReason(), "failed");
+    }
+
+    @Test
+    public void exposedPrivatePrefixIsNotReportedReadableTest() {
+        when(client.isPrivatePrefixReadable()).thenReturn(true);
+        when(client.isPublicPrefixReadable()).thenReturn(true);
+
+        AdminS3StoragePublicReadResponse response = service.checkPublicRead();
+
+        assertEquals(response.getStatus(), "PRIVATE_EXPOSED");
+        assertEquals(response.getPublicPrefix(), "ezy-media/site/public/");
+        assertNull(response.getReason());
+    }
+
+    @Test
+    public void privatePrefixCheckFailureIsUnknownTest() {
+        when(client.isPrivatePrefixReadable()).thenThrow(new S3StorageException("boom"));
+        when(client.isPublicPrefixReadable()).thenReturn(true);
+
+        assertEquals(service.checkPublicRead().getStatus(), "UNKNOWN");
+    }
+
+    @Test
+    public void getPendingTest() {
+        when(pendingService.count(AdminS3StorageSettingControllerService.MAX_PENDING_COUNT))
+            .thenReturn(new S3StoragePendingCount(3, 2, 1, false));
+
+        AdminS3StoragePendingResponse response = service.getPending();
+
+        assertEquals(response.getPendingMedia(), 3);
+        assertEquals(response.getPendingObjects(), 2);
+        assertEquals(response.getFailing(), 1);
+        assertFalse(response.isCapped());
     }
 
     @Test

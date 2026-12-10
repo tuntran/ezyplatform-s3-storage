@@ -16,6 +16,7 @@ s3Storage.init = function() {
     $('#s3Enabled').on('change', s3Storage.onEnabledChange);
     s3Storage.renderSettings(s3Storage.settings);
     s3Storage.checkPublicRead();
+    s3Storage.loadPending();
     s3Storage.loadMigrationProgress();
 };
 
@@ -153,6 +154,7 @@ s3Storage.testConnection = function() {
 s3Storage.renderPublicRead = function(result) {
     var badgeClasses = {
         READABLE: 'badge-success',
+        PRIVATE_EXPOSED: 'badge-danger',
         NOT_READABLE: 'badge-danger',
         UNKNOWN: 'badge-secondary'
     };
@@ -163,6 +165,7 @@ s3Storage.renderPublicRead = function(result) {
     $('#s3PublicReadReason').text(
         result.reason ? s3Storage.reasonText(result.reason, result.detail) : ''
     );
+    $('#s3PrivateExposedWarning').toggleClass('d-none', result.status !== 'PRIVATE_EXPOSED');
     if (result.publicPrefix) {
         $('#s3PublicPrefix').text(result.publicPrefix);
     }
@@ -190,6 +193,28 @@ s3Storage.checkPublicRead = function() {
         })
         .always(function() {
             s3Storage.setPublicReadBusy(false);
+        });
+};
+
+s3Storage.pendingText = function(value, capped) {
+    return capped ? s3Storage.messages.pendingCapped.split('%count%').join(value) : value;
+};
+
+s3Storage.renderPending = function(result) {
+    $('#s3PendingMedia').text(s3Storage.pendingText(result.pendingMedia, result.capped));
+    $('#s3PendingObjects').text(s3Storage.pendingText(result.pendingObjects, result.capped));
+    $('#s3PendingFailing').text(result.failing);
+};
+
+s3Storage.loadPending = function() {
+    s3Storage.setButtonBusy('s3PendingRefreshButton', true);
+    s3Storage.request('GET', '/settings/pending')
+        .done(s3Storage.renderPending)
+        .fail(function(xhr) {
+            s3Storage.handleRequestError(xhr, s3Storage.messages.pendingLoadFailed);
+        })
+        .always(function() {
+            s3Storage.setButtonBusy('s3PendingRefreshButton', false);
         });
 };
 

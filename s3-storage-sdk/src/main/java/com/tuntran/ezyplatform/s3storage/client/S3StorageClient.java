@@ -257,7 +257,15 @@ public class S3StorageClient extends EzyLoggable implements AutoCloseable {
     }
 
     public boolean isPublicPrefixReadable() {
-        String probeKey = S3StorageObjectKeys.publicKeyPrefix(prefix) + newProbeName();
+        return isAnonymouslyReadable(S3StorageObjectKeys.publicKeyPrefix(prefix));
+    }
+
+    public boolean isPrivatePrefixReadable() {
+        return isAnonymouslyReadable(S3StorageObjectKeys.visibilityPrefix(prefix, false) + "/");
+    }
+
+    private boolean isAnonymouslyReadable(String keyPrefix) {
+        String probeKey = keyPrefix + newProbeName();
         byte[] content = probeKey.getBytes(StandardCharsets.UTF_8);
         putObject(content, probeKey, PROBE_CONTENT_TYPE, PROBE_CACHE_CONTROL);
         try {

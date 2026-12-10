@@ -10,6 +10,7 @@ import io.minio.BucketExistsArgs;
 import io.minio.ListObjectsArgs;
 import io.minio.MakeBucketArgs;
 import io.minio.MinioClient;
+import io.minio.SetBucketPolicyArgs;
 import io.minio.RemoveBucketArgs;
 import io.minio.RemoveObjectArgs;
 import io.minio.Result;
@@ -210,6 +211,31 @@ public class S3StorageClientIntegrationTest {
         );
         String policy = client.getBucketPolicy();
         assertEquals(policy.split("S3StoragePublicRead", -1).length, 2);
+        assertFalse(client.isPrivatePrefixReadable());
+    }
+
+    @Test(dependsOnMethods = "publicPrefixTest")
+    public void wholeBucketPolicyExposesPrivatePrefixTest() throws Exception {
+        String policy = client.getBucketPolicy();
+        adminClient.setBucketPolicy(
+            SetBucketPolicyArgs.builder()
+                .bucket(bucket)
+                .config(
+                    "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\","
+                        + "\"Principal\":{\"AWS\":[\"*\"]},\"Action\":[\"s3:GetObject\"],"
+                        + "\"Resource\":[\"arn:aws:s3:::" + bucket + "/*\"]}]}"
+                )
+                .build()
+        );
+        try {
+            assertTrue(client.isPrivatePrefixReadable());
+        } finally {
+            adminClient.setBucketPolicy(
+                SetBucketPolicyArgs.builder().bucket(bucket).config(policy).build()
+            );
+        }
+        assertFalse(client.isPrivatePrefixReadable());
+        assertTrue(client.isPublicPrefixReadable());
     }
 
     private static int httpStatus(String url) {

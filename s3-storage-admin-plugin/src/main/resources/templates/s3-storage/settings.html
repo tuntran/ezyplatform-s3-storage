@@ -245,6 +245,9 @@
                     <small id="s3PublicReadReason" class="text-muted ml-2"></small>
                 </div>
             </div>
+            <div id="s3PrivateExposedWarning" class="alert alert-danger d-none">
+                <i class="fas fa-exclamation-triangle"></i> [[#{s3_storage.public_read.private_exposed}]]
+            </div>
             <div class="row">
                 <div class="col-md-8 offset-md-4">
                     <button type="button" id="s3PublicReadCheckButton" class="btn btn-outline-secondary mr-2"
@@ -257,6 +260,34 @@
                     </button>
                 </div>
             </div>
+        </div>
+    </div>
+    <div class="card card-outline card-secondary">
+        <div class="card-header">
+            <h3 class="card-title">[[#{s3_storage.pending.title}]]</h3>
+        </div>
+        <div class="card-body">
+            <p class="text-muted">[[#{s3_storage.pending.guide}]]</p>
+            <table class="table table-sm table-borderless mb-2">
+                <tbody>
+                    <tr>
+                        <th class="w-25">[[#{s3_storage.pending.media}]]</th>
+                        <td id="s3PendingMedia"></td>
+                    </tr>
+                    <tr>
+                        <th>[[#{s3_storage.pending.objects}]]</th>
+                        <td id="s3PendingObjects"></td>
+                    </tr>
+                    <tr>
+                        <th>[[#{s3_storage.pending.failing}]]</th>
+                        <td id="s3PendingFailing"></td>
+                    </tr>
+                </tbody>
+            </table>
+            <button type="button" id="s3PendingRefreshButton" class="btn btn-outline-secondary"
+                    onclick="s3Storage.loadPending();">
+                [[#{s3_storage.pending.refresh}]]
+            </button>
         </div>
     </div>
     <div class="card card-outline card-secondary">
@@ -358,6 +389,8 @@ s3Storage.messages = {
     publicReadConfirm: /*[[#{js.s3_storage.public_read.confirm}]]*/ '',
     publicReadMade: /*[[#{js.s3_storage.public_read.made}]]*/ '',
     publicReadMakeFailed: /*[[#{js.s3_storage.public_read.make_failed}]]*/ '',
+    pendingCapped: /*[[#{js.s3_storage.pending.capped}]]*/ '',
+    pendingLoadFailed: /*[[#{js.s3_storage.pending.load_failed}]]*/ '',
     migrationAlreadyRunning: /*[[#{js.s3_storage.migration.already_running}]]*/ '',
     migrationConfirm: /*[[#{js.s3_storage.migration.confirm}]]*/ '',
     migrationConfirmInactive: /*[[#{js.s3_storage.migration.confirm_inactive}]]*/ '',
@@ -368,6 +401,7 @@ s3Storage.messages = {
 };
 s3Storage.publicReadStatusTexts = {
     READABLE: /*[[#{js.s3_storage.public_read.status.readable}]]*/ '',
+    PRIVATE_EXPOSED: /*[[#{js.s3_storage.public_read.status.private_exposed}]]*/ '',
     NOT_READABLE: /*[[#{js.s3_storage.public_read.status.not_readable}]]*/ '',
     UNKNOWN: /*[[#{js.s3_storage.public_read.status.unknown}]]*/ ''
 };

@@ -5,8 +5,10 @@ import com.tuntran.ezyplatform.s3storage.admin.model.S3StorageMigrationProgress;
 import com.tuntran.ezyplatform.s3storage.admin.model.S3StoragePublicReadStatus;
 import com.tuntran.ezyplatform.s3storage.admin.response.AdminS3StorageConnectionResponse;
 import com.tuntran.ezyplatform.s3storage.admin.response.AdminS3StorageMigrationProgressResponse;
+import com.tuntran.ezyplatform.s3storage.admin.response.AdminS3StoragePendingResponse;
 import com.tuntran.ezyplatform.s3storage.admin.response.AdminS3StoragePublicReadResponse;
 import com.tuntran.ezyplatform.s3storage.admin.response.AdminS3StorageSettingsResponse;
+import com.tuntran.ezyplatform.s3storage.model.S3StoragePendingCount;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageSettings;
 import com.tvd12.ezyfox.bean.annotation.EzySingleton;
 
@@ -32,6 +34,15 @@ public class AdminS3StorageModelToResponseConverter {
             .finishedAt(progress.getFinishedAt())
             .lastMediaId(progress.getLastMediaId())
             .recentErrors(new ArrayList<>(progress.getRecentErrors()))
+            .build();
+    }
+
+    public AdminS3StoragePendingResponse toResponse(S3StoragePendingCount count) {
+        return AdminS3StoragePendingResponse.builder()
+            .pendingMedia(count.getMedia())
+            .pendingObjects(count.getStaleObjects())
+            .failing(count.getFailing())
+            .capped(count.isCapped())
             .build();
     }
 
