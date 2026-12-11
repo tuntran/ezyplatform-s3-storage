@@ -33,7 +33,7 @@ administrators.
 - The settings page is under **S3 Storage > Settings** in the admin menu. It
   needs the `settings_management` admin permission.
 
-![Settings page](screenshots/e2e/27-admin-settings-en.png)
+![Settings page](screenshots/01-settings-en.png)
 
 ## Settings
 
@@ -73,7 +73,7 @@ served at all (404).
 changes. A blank secret uses the saved one. The test checks that the bucket
 exists, then writes and deletes a small probe object under the prefix.
 
-![Test connection](screenshots/e2e/02-test-connection-success.png)
+![Connection test succeeded](screenshots/02-test-connection-ok.png)
 
 Failure messages name the cause: invalid keys, access denied, bucket not found,
 endpoint unreachable, invalid settings, not supported by the service, or another
@@ -140,6 +140,8 @@ The **Use S3 Storage for media** switch decides where new media go.
   some requests may still use the previous storage.
 
 ![Enabled](screenshots/e2e/08-switch-on.png)
+
+![Enable blocked while private/ is exposed](screenshots/03-enable-blocked-private-exposed.png)
 
 ## How media behave
 
@@ -291,6 +293,12 @@ convenient.
 
 ![Local media still served](screenshots/e2e/22-legacy-local-media-served-locally.png)
 
+![Media library with images stored on S3](screenshots/04-media-library-on-s3.png)
+
+![Public media](screenshots/05-media-public-detail.png)
+
+![Private media after the change](screenshots/06-media-private-detail.png)
+
 ## Migrate local files
 
 **Migrate local files to S3** copies existing local media to S3 in the
@@ -304,6 +312,8 @@ background.
    running in the admin server.
 
 ![Migration finished](screenshots/e2e/28-admin-settings-en-public-migration.png)
+
+![Local file migration progress](screenshots/07-migration-progress.png)
 
 What it does:
 
