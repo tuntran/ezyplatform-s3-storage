@@ -1,0 +1,37 @@
+name: Setup EzyPlatform build environment
+description: Install JDK 8, an EzyPlatform runtime, the EzyPlatform SDK and the development libraries needed to build this project.
+inputs:
+  platform-version:
+    description: EzyPlatform version whose jars the build compiles against
+    default: "1.6.3"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v5
+      with:
+        distribution: temurin
+        java-version: "8"
+        cache: maven
+    - name: Install EzyPlatform, SDK and development libraries
+      shell: bash
+      env:
+        PLATFORM_VERSION: ${{ inputs.platform-version }}
+      run: |
+        set -euo pipefail
+        base="https://ezyplatform.com/api/v1"
+        work="$RUNNER_TEMP/ezy"
+        mkdir -p "$work/platform" "$work/skill" "$work/dev"
+        curl -fsSL --retry 3 -o "$work/platform.zip" "$base/platforms/$PLATFORM_VERSION/download"
+        unzip -q "$work/platform.zip" -d "$work/platform"
+        test -f "$work/platform/ezyplatform/cli.sh"
+        curl -fsSL --retry 3 -o "$work/skill.zip" "$base/skill-library/skills/phat-trien-theme-va-plugin-ezyplatform/download"
+        unzip -q "$work/skill.zip" -d "$work/skill"
+        bash "$work/skill/scripts/ezydev.sh" setup \
+          --home "$work/platform/ezyplatform" --dev-dir "$work/dev" --no-profile
+        printf 'build.tool=maven\nezyplatform.home=%s\n' "$work/platform/ezyplatform" \
+          > "$GITHUB_WORKSPACE/local.properties"
+        {
+          echo "EZYDEV=$work/skill/scripts/ezydev.sh"
+          echo "EZY_HOME=$work/platform/ezyplatform"
+          echo "EZY_DEV_DIR=$work/dev"
+        } >> "$GITHUB_ENV"
