@@ -2,7 +2,7 @@
 kind: slice
 id: s3-storage.p04.s03
 title: Lớp HTTP S3 trên ezyhttp và PUT, GET, HEAD, DELETE, COPY
-status: todo                # todo | doing | review | done | blocked | dropped
+status: doing               # todo | doing | review | done | blocked | dropped
 depends_on: [s3-storage.p04.s02]   # phải xong trước
 related: []      # liên quan, không chặn
 tags: [s3, ezyhttp]
@@ -60,10 +60,16 @@ Dựng lớp gửi request S3 có ký trên `com.tvd12.ezyhttp.client.HttpClient
 - `flowboard check flow`.
 
 ## Đã làm
-- Chưa.
+- Thêm `S3Endpoint`, `S3Request`, `S3Response`, `S3ErrorResponseException`, `S3Xml`, `S3HttpClient` trong `s3-storage-sdk/.../client/`.
+- `S3StorageClient` chuyển PutObject (file, byte[]), CopyObject, DeleteObject, HeadObject và HeadBucket sang `S3HttpClient`; giữ `MinioClient` cho presign và bucket policy. Factory dựng cả hai.
+- `AdminS3StorageFailures` thêm nhánh `S3ErrorResponseException`.
+- Test mới: `S3EndpointTest`, `S3XmlTest`, `S3HttpClientTest` (server giả); thêm ca vào `AdminS3StorageFailuresTest`.
+- Chưa làm GetObject qua `S3HttpClient.download` kiểm bằng test riêng ngoài mã đã viết.
 
 ## Còn thiếu / rủi ro
+- Chưa có kết quả `mvn -B verify` sạch cho bản cuối: lần chạy đầu (trước khi sửa test region) chỉ lỗi 1 test do chính test dùng region rỗng (đã sửa dòng 68 của `S3HttpClientTest`); các lần chạy sau bị `ak host gate` chặn hoặc bị cắt vì máy quá tải (load 30 đến 56), log trống.
+- Chưa chạy `flowboard check`, chưa commit.
 - `HttpClient.request` log DEBUG header `Authorization` (không chứa secret). Nếu review không chấp nhận thì chuyển GET/HEAD/DELETE sang đường không log.
 
 ## Bằng chứng
-- commit, kết quả test
+- Lần verify đầu: 241 test, 1 lỗi do test (đã sửa). Chưa có lần xanh toàn bộ.

@@ -1,6 +1,7 @@
 package com.tuntran.ezyplatform.s3storage.admin.util;
 
 import com.tuntran.ezyplatform.s3storage.admin.model.S3StorageFailure;
+import com.tuntran.ezyplatform.s3storage.client.S3ErrorResponseException;
 import com.tuntran.ezyplatform.s3storage.client.S3StorageException;
 import io.minio.errors.ErrorResponseException;
 
@@ -53,6 +54,9 @@ public final class AdminS3StorageFailures {
         Throwable ioError = null;
         for (Throwable it = error; it != null && !visited.containsKey(it); it = it.getCause()) {
             visited.put(it, Boolean.TRUE);
+            if (it instanceof S3ErrorResponseException) {
+                return ofErrorCode(((S3ErrorResponseException) it).getCode());
+            }
             if (it instanceof ErrorResponseException) {
                 return ofErrorCode(errorCodeOf((ErrorResponseException) it));
             }

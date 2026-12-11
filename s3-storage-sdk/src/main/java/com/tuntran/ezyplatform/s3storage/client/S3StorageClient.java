@@ -8,23 +8,14 @@ import com.tuntran.ezyplatform.s3storage.util.S3StorageObjectKeys;
 import com.tuntran.ezyplatform.s3storage.util.S3StoragePolicies;
 import com.tuntran.ezyplatform.s3storage.util.S3StorageUrls;
 import com.tvd12.ezyfox.util.EzyLoggable;
-import io.minio.BucketExistsArgs;
-import io.minio.CopyObjectArgs;
-import io.minio.CopySource;
-import io.minio.Directive;
+import com.tvd12.ezyhttp.core.constant.HttpMethod;
 import io.minio.GetBucketPolicyArgs;
 import io.minio.GetPresignedObjectUrlArgs;
 import io.minio.MinioClient;
-import io.minio.PutObjectArgs;
-import io.minio.RemoveObjectArgs;
 import io.minio.SetBucketPolicyArgs;
-import io.minio.StatObjectArgs;
-import io.minio.StatObjectResponse;
-import io.minio.UploadObjectArgs;
 import io.minio.errors.ErrorResponseException;
 import io.minio.http.Method;
 
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
@@ -33,9 +24,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -49,6 +38,8 @@ public class S3StorageClient extends EzyLoggable implements AutoCloseable {
 
     public static final String HEADER_CACHE_CONTROL = "Cache-Control";
     public static final String HEADER_CONTENT_TYPE = "Content-Type";
+    public static final String HEADER_COPY_SOURCE = "x-amz-copy-source";
+    public static final String HEADER_METADATA_DIRECTIVE = "x-amz-metadata-directive";
     public static final String PROBE_CONTENT_TYPE = "text/plain";
     public static final String PROBE_CACHE_CONTROL = "no-store";
     public static final int ANONYMOUS_READ_TIMEOUT_MILLIS = 10000;
@@ -57,6 +48,9 @@ public class S3StorageClient extends EzyLoggable implements AutoCloseable {
         Arrays.asList("NoSuchKey", "NoSuchObject", "NotFound", "ResourceNotFound")
     );
 
+    public static final long MAX_SINGLE_PUT_BYTES = 5L * 1024 * 1024 * 1024;
+
+    private final S3HttpClient httpClient;
     private final MinioClient minioClient;
     private final S3StorageSettings settings;
     private final ObjectMapper objectMapper;
@@ -64,10 +58,12 @@ public class S3StorageClient extends EzyLoggable implements AutoCloseable {
     private final String prefix;
 
     public S3StorageClient(
+        S3HttpClient httpClient,
         MinioClient minioClient,
         S3StorageSettings settings,
         ObjectMapper objectMapper
     ) {
+        this.httpClient = httpClient;
         this.minioClient = minioClient;
         this.settings = settings;
         this.objectMapper = objectMapper;
@@ -93,16 +89,16 @@ public class S3StorageClient extends EzyLoggable implements AutoCloseable {
         String contentType,
         String cacheControl
     ) {
+        if (file.length() > MAX_SINGLE_PUT_BYTES) {
+            throw new S3StorageException(
+                "object is too large for a single put: " + key + " in bucket: " + bucket
+            );
+        }
         try {
-            UploadObjectArgs.Builder builder = UploadObjectArgs.builder()
-                .bucket(bucket)
-                .object(key)
-                .filename(file.getAbsolutePath())
-                .headers(newHeaders(null, cacheControl));
-            if (!isBlank(contentType)) {
-                builder.contentType(contentType);
-            }
-            minioClient.uploadObject(builder.build());
+            httpClient.execute(
+                withHeaders(new S3Request(HttpMethod.PUT, key), contentType, cacheControl)
+                    .body(file)
+            );
         } catch (Exception e) {
             throw newException("put object", key, e);
         }
@@ -115,15 +111,10 @@ public class S3StorageClient extends EzyLoggable implements AutoCloseable {
         String cacheControl
     ) {
         try {
-            PutObjectArgs.Builder builder = PutObjectArgs.builder()
-                .bucket(bucket)
-                .object(key)
-                .stream(new ByteArrayInputStream(bytes), bytes.length, -1)
-                .headers(newHeaders(null, cacheControl));
-            if (!isBlank(contentType)) {
-                builder.contentType(contentType);
-            }
-            minioClient.putObject(builder.build());
+            httpClient.execute(
+                withHeaders(new S3Request(HttpMethod.PUT, key), contentType, cacheControl)
+                    .body(bytes)
+            );
         } catch (Exception e) {
             throw newException("put object", key, e);
         }
@@ -144,19 +135,19 @@ public class S3StorageClient extends EzyLoggable implements AutoCloseable {
             actualContentType = source.getContentType();
         }
         try {
-            minioClient.copyObject(
-                CopyObjectArgs.builder()
-                    .bucket(bucket)
-                    .object(targetKey)
-                    .source(
-                        CopySource.builder()
-                            .bucket(bucket)
-                            .object(sourceKey)
-                            .build()
-                    )
-                    .headers(newHeaders(actualContentType, cacheControl))
-                    .metadataDirective(Directive.REPLACE)
-                    .build()
+            httpClient.execute(
+                withHeaders(
+                    new S3Request(HttpMethod.PUT, targetKey)
+                        .header(
+                            HEADER_COPY_SOURCE,
+                            "/" + S3StorageUrls.encodeSegment(bucket)
+                                + "/" + S3StorageUrls.encodeKey(sourceKey)
+                        )
+                        .header(HEADER_METADATA_DIRECTIVE, "REPLACE")
+                        .checkErrorBody(true),
+                    actualContentType,
+                    cacheControl
+                )
             );
         } catch (Exception e) {
             throw newException("copy object to: " + targetKey + " from", sourceKey, e);
@@ -165,12 +156,7 @@ public class S3StorageClient extends EzyLoggable implements AutoCloseable {
 
     public void removeObject(String key) {
         try {
-            minioClient.removeObject(
-                RemoveObjectArgs.builder()
-                    .bucket(bucket)
-                    .object(key)
-                    .build()
-            );
+            httpClient.execute(new S3Request(HttpMethod.DELETE, key));
         } catch (Exception e) {
             throw newException("remove object", key, e);
         }
@@ -178,21 +164,17 @@ public class S3StorageClient extends EzyLoggable implements AutoCloseable {
 
     public S3StorageObjectInfo statObject(String key) {
         try {
-            StatObjectResponse response = minioClient.statObject(
-                StatObjectArgs.builder()
-                    .bucket(bucket)
-                    .object(key)
-                    .build()
-            );
+            S3Response response = httpClient.execute(new S3Request(HttpMethod.HEAD, key));
+            String length = response.getHeader("Content-Length");
             return S3StorageObjectInfo.builder()
                 .key(key)
-                .size(response.size())
-                .contentType(response.contentType())
-                .cacheControl(response.headers().get(HEADER_CACHE_CONTROL))
-                .etag(response.etag())
+                .size(isBlank(length) ? 0 : Long.parseLong(length.trim()))
+                .contentType(response.getHeader(HEADER_CONTENT_TYPE))
+                .cacheControl(response.getHeader(HEADER_CACHE_CONTROL))
+                .etag(unquote(response.getHeader("ETag")))
                 .build();
-        } catch (ErrorResponseException e) {
-            if (NOT_FOUND_CODES.contains(e.errorResponse().code())) {
+        } catch (S3ErrorResponseException e) {
+            if (NOT_FOUND_CODES.contains(e.getCode())) {
                 return null;
             }
             throw newException("stat object", key, e);
@@ -245,13 +227,18 @@ public class S3StorageClient extends EzyLoggable implements AutoCloseable {
     }
 
     public void testConnection() {
-        boolean bucketExists;
+        boolean bucketExists = true;
         try {
-            bucketExists = minioClient.bucketExists(
-                BucketExistsArgs.builder()
-                    .bucket(bucket)
-                    .build()
-            );
+            httpClient.execute(new S3Request(HttpMethod.HEAD, null));
+        } catch (S3ErrorResponseException e) {
+            if ("NoSuchBucket".equals(e.getCode())) {
+                bucketExists = false;
+            } else {
+                throw new S3StorageException(
+                    "can not connect to bucket: " + bucket + ", " + describe(e),
+                    e
+                );
+            }
         } catch (Exception e) {
             throw new S3StorageException(
                 "can not connect to bucket: " + bucket + ", " + describe(e),
@@ -407,18 +394,29 @@ public class S3StorageClient extends EzyLoggable implements AutoCloseable {
         }
     }
 
-    private static Map<String, String> newHeaders(
+    private static S3Request withHeaders(
+        S3Request request,
         String contentType,
         String cacheControl
     ) {
-        Map<String, String> headers = new HashMap<>();
         if (!isBlank(contentType)) {
-            headers.put(HEADER_CONTENT_TYPE, contentType);
+            request.header(HEADER_CONTENT_TYPE, contentType);
         }
         if (!isBlank(cacheControl)) {
-            headers.put(HEADER_CACHE_CONTROL, cacheControl);
+            request.header(HEADER_CACHE_CONTROL, cacheControl);
         }
-        return headers;
+        return request;
+    }
+
+    private static String unquote(String etag) {
+        if (etag == null) {
+            return null;
+        }
+        String answer = etag.trim();
+        if (answer.length() >= 2 && answer.startsWith("\"") && answer.endsWith("\"")) {
+            return answer.substring(1, answer.length() - 1);
+        }
+        return answer;
     }
 
     private static String newProbeName() {
@@ -433,6 +431,10 @@ public class S3StorageClient extends EzyLoggable implements AutoCloseable {
     }
 
     private static String describe(Exception e) {
+        if (e instanceof S3ErrorResponseException) {
+            S3ErrorResponseException error = (S3ErrorResponseException) e;
+            return error.getCode() + ": " + error.getMessage();
+        }
         if (e instanceof ErrorResponseException) {
             ErrorResponseException error = (ErrorResponseException) e;
             return error.errorResponse().code() + ": " + error.errorResponse().message();

@@ -3,6 +3,7 @@ package com.tuntran.ezyplatform.s3storage.client;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageSettings;
 import com.tuntran.ezyplatform.s3storage.util.S3StorageUrls;
+import com.tvd12.ezyhttp.client.HttpClient;
 import io.minio.MinioClient;
 
 import java.util.concurrent.TimeUnit;
@@ -49,7 +50,20 @@ public class S3StorageClientFactory {
             WRITE_TIMEOUT_MILLIS,
             READ_TIMEOUT_MILLIS
         );
-        return new S3StorageClient(minioClient, settings.copy(), objectMapper);
+        S3StorageSettings copy = settings.copy();
+        String region = isBlank(copy.getRegion()) ? "" : copy.getRegion().trim();
+        S3HttpClient httpClient = new S3HttpClient(
+            HttpClient.builder()
+                .connectTimeout((int) CONNECT_TIMEOUT_MILLIS)
+                .readTimeout((int) READ_TIMEOUT_MILLIS)
+                .build(),
+            new S3Endpoint(copy),
+            new S3Signer(copy.getAccessKey().trim(), copy.getSecretKey()),
+            region,
+            (int) CONNECT_TIMEOUT_MILLIS,
+            (int) READ_TIMEOUT_MILLIS
+        );
+        return new S3StorageClient(httpClient, minioClient, copy, objectMapper);
     }
 
     public static void validate(S3StorageSettings settings) {

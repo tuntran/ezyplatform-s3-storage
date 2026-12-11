@@ -2,6 +2,7 @@ package com.tuntran.ezyplatform.s3storage.admin.test.util;
 
 import com.tuntran.ezyplatform.s3storage.admin.model.S3StorageFailure;
 import com.tuntran.ezyplatform.s3storage.admin.util.AdminS3StorageFailures;
+import com.tuntran.ezyplatform.s3storage.client.S3ErrorResponseException;
 import com.tuntran.ezyplatform.s3storage.client.S3StorageException;
 import io.minio.errors.ErrorResponseException;
 import io.minio.messages.ErrorResponse;
@@ -25,6 +26,16 @@ public class AdminS3StorageFailuresTest {
         assertFailure(wrap(errorResponse("NoSuchBucket")), "bucketNotFound", "NoSuchBucket");
         assertFailure(wrap(errorResponse("NotImplemented")), "notSupported", "NotImplemented");
         assertFailure(wrap(errorResponse("SlowDown")), "s3Error", "SlowDown");
+    }
+
+    @Test
+    public void s3ErrorResponseCodesTest() {
+        assertFailure(wrap(s3Error("SignatureDoesNotMatch")), "invalidCredentials",
+            "SignatureDoesNotMatch");
+        assertFailure(wrap(s3Error("AccessDenied")), "accessDenied", "AccessDenied");
+        assertFailure(wrap(s3Error("NoSuchBucket")), "bucketNotFound", "NoSuchBucket");
+        assertFailure(wrap(s3Error("NotImplemented")), "notSupported", "NotImplemented");
+        assertFailure(wrap(s3Error("SlowDown")), "s3Error", "SlowDown");
     }
 
     @Test
@@ -94,5 +105,9 @@ public class AdminS3StorageFailuresTest {
         S3StorageFailure failure = AdminS3StorageFailures.of(error);
         assertEquals(failure.getReason(), reason);
         assertEquals(failure.getDetail(), detail);
+    }
+
+    private static S3ErrorResponseException s3Error(String code) {
+        return new S3ErrorResponseException(403, code, "message", null, null, null);
     }
 }
