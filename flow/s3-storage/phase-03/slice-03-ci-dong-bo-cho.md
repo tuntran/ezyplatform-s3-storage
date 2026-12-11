@@ -50,4 +50,4 @@ API tài liệu tìm được bằng trang web (profile Ezy Bot, DevTools MCP) v
 - Kiểm qua API account: ba bài PUBLISHED, đúng loại, tiêu đề khớp H1, không còn link tương đối; mô tả khớp `description.html`; icon 10716, banner 10717; 8 ảnh gallery đúng `docs/screenshots`.
 - Thử xoá ảnh trong bản sao: dry-run báo "remove gallery image".
 - actionlint 1.7.12 sạch.
-- PR: (điền sau)
+- PR: https://github.com/tuntran/ezyplatform-s3-storage/pull/10
