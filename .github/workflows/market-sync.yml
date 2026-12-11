@@ -1,0 +1,41 @@
+name: Sync the EzyPlatform market page
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "marketplace/**"
+      - "README.md"
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: "Only print the diff, change nothing on the market"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: market-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Check the market token
+        env:
+          EZY_MARKET_CREDENTIALS: ${{ secrets.EZY_MARKET_CREDENTIALS }}
+        run: python3 -I .github/scripts/market-auth.py
+
+      - name: Sync docs, description, images and gallery
+        env:
+          DRY_RUN: ${{ inputs.dry-run && '--dry-run' || '' }}
+        run: |
+          # shellcheck disable=SC2086
+          timeout 10m python3 -I .github/scripts/market-sync.py $DRY_RUN < /dev/null

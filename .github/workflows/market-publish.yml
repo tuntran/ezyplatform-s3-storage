@@ -125,3 +125,6 @@ jobs:
               echo "Nothing to release: $newest"
               ;;
           esac
+
+      - name: Sync the market page from the repository
+        run: timeout 10m python3 -I .github/scripts/market-sync.py < /dev/null
