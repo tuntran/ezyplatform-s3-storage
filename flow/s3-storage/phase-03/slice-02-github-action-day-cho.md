@@ -41,6 +41,7 @@ Kết luận về xác thực không cần người (đọc `ezymarket.py` bản
 - Workflow tải EzyPlatform, skill phát triển và `ezymarket.py` bản mới nhất từ ezyplatform.com lúc chạy; nếu chợ đổi cách đóng gói hay đổi CLI thì cần chỉnh lại.
 
 ## Bằng chứng
-- PR: xem phần báo cáo (điền link sau khi mở).
+- PR: https://github.com/tuntran/ezyplatform-s3-storage/pull/9
+- CI trên PR: workflow CI xanh (181 + 110 + 1 test chạy, BUILD SUCCESS, khoảng 1,5 phút): run 48695118573.
 - actionlint 1.7.12: không có lỗi.
 - Build cục bộ: `mvn -B verify` BUILD SUCCESS (sdk, admin, web), `ezy.sh package` tạo `target/project/s3-storage-1.0.0.zip` (19,5 MB).
