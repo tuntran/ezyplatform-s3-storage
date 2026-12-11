@@ -25,10 +25,13 @@ Tạo project S3 Storage trên chợ ezyplatform.com (miễn phí) và upload bu
 - Tạo project `s3-storage` (projectId 106, giá 0), upload `s3-storage-1.0.0.zip` (sha256 `6f9ea231...c190ee`, khớp), version id 1487.
 - Ghi categoryId, iconImageId, bannerImageId vào `marketplace/project.json`.
 
+- Thêm 3 bài tài liệu qua trang web https://ezyplatform.com/account/projects/s3-storage/docs (profile Ezy Bot), đều Đã xuất bản: `Hướng dẫn sử dụng S3 Storage` (vi, Hướng dẫn người dùng), `S3 Storage user guide` (en, Hướng dẫn người dùng), `S3 Storage architecture` (en, Tài liệu kỹ thuật). 13 ảnh trong `docs/screenshots` đã upload lên media của chợ và bài dùng link `https://ezyplatform.com/api/v1/media/...`.
+- Mô tả project viết song ngữ trong cùng trường `description` (`marketplace/description.html`: Việt, đường kẻ, English), đã `update` lên chợ; trang lang=vi hiện phần Việt trước.
+
 ## Còn thiếu / rủi ro
 - Bản 1.0.0 đang `REVIEWING`, chờ nhân viên chợ duyệt và ký bundle; tác giả không tự duyệt được. Khi thành `RELEASABLE` cần chạy `ezymarket.py release --name s3-storage`, rồi kiểm lại trang công khai và đổi status lát thành done.
-- Tab Tài liệu trên chợ đang trống (project 106 chưa có bài PROJECT_DOCUMENT / PROJECT_TECHNICAL_DOCUMENT). Skill `dua-plugin-va-theme-len-cho-ezyplatform` và `ezymarket.py` (bản mới nhất, kiểm 2026-12-11) không có lệnh hay endpoint nào để tạo bài tài liệu hay upload ảnh cho bài; skill chỉ ghi các bài được quản lý tại https://ezyplatform.com/account/projects/s3-storage/docs. Không đoán endpoint, nên chưa thêm Hướng dẫn người dùng (vi/en) và Tài liệu kỹ thuật (`docs/user-guide.*.md`, `docs/architecture.md`, ảnh `docs/screenshots`).
-- Mô tả project chỉ có một trường `description` (API tạo/sửa project không có bản dịch theo ngôn ngữ), nên `?lang=vi` và `?lang=en` đều trả bản tiếng Anh. Muốn trang vi hiện tiếng Việt cần chợ hỗ trợ mô tả đa ngôn ngữ, hoặc chủ nhân đổi sang mô tả song ngữ.
+- Tab Tài liệu: bản public của API (`/api/v1/projects/s3-storage/docs`) trả `project: notFound` cho tới khi bản 1.0.0 được release (cùng lý do trang chợ chưa có bản released), nên tab sẽ chỉ hiện bài sau khi chợ duyệt và release. Cần kiểm lại tab sau release.
+- Bài tài liệu: trong bài, các link tương đối tới `user-guide.*.md` và `architecture.md` (đầu bài) không mở được trên chợ.
 - Ảnh gallery: ảnh đã có trong `docs/screenshots` (PR #8), chưa thêm vào gallery bằng `add-gallery`.
 - API `released-projects/s3-storage` đã trả thông tin project, nhưng chưa có bản released.
 
