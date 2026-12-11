@@ -1,12 +1,12 @@
 {
   "projectName": "S3 Storage",
   "packageName": "com.tuntran.ezyplatform.s3storage",
-  "categoryId": null,
+  "categoryId": 10,
   "tags": ["s3", "storage", "media", "object storage", "cdn"],
   "shortDescription": "Store media on S3-compatible storage",
   "descriptionFile": "description.en.html",
-  "iconImageId": null,
-  "bannerImageId": null,
+  "iconImageId": 10716,
+  "bannerImageId": 10717,
   "introYouTubeVideoId": "",
   "price": 0,
   "originalPrice": 0
