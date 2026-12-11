@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html
+    xmlns="http://www.w3.org/1999/xhtml"
+    xmlns:th="http://www.thymeleaf.org"
+    xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+    xmlns:ezy="http://www.ezyplatform.com/thymeleaf/layout"
+    layout:decorate="~{ezyadmin}">
+<head>
+</head>
+<body>
+<div layout:fragment="content" id="s3StorageSettingsPage">
+    <div class="card card-primary card-outline">
+        <div class="card-header">
+            <h3 class="card-title">[[#{s3_storage.settings.title}]]</h3>
+        </div>
+        <div class="card-body">
+            <p>[[#{s3_storage.settings.description}]]</p>
+            <div class="form-group row mb-1">
+                <label for="s3Enabled" class="col-md-4 col-form-label">
+                    [[#{s3_storage.status.enable}]]
+                </label>
+                <div class="col-md-8 d-flex align-items-center">
+                    <div class="custom-control custom-switch">
+                        <input type="checkbox" class="custom-control-input" id="s3Enabled"
+                               th:checked="${settings.active}">
+                        <label class="custom-control-label" for="s3Enabled">
+                            <span id="s3ActiveText" class="text-success"
+                                th:classappend="${settings.active ? '' : 'd-none'}">
+                                [[#{s3_storage.status.active}]]
+                            </span>
+                            <span id="s3InactiveText" class="text-muted"
+                                th:classappend="${settings.active ? 'd-none' : ''}">
+                                [[#{s3_storage.status.inactive}]]
+                            </span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+            <div class="row">
+                <div class="col-md-8 offset-md-4">
+                    <small class="text-muted d-block">[[#{s3_storage.status.enable_guide}]]</small>
+                    <small class="text-muted d-block">[[#{s3_storage.status.disable_guide}]]</small>
+                    <div id="s3IncompleteText" class="small text-warning"
+                         th:classappend="${settings.complete ? 'd-none' : ''}">
+                        [[#{s3_storage.status.incomplete}]]
+                    </div>
+                    <div id="s3StatusMessage" class="small text-danger d-none"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="card card-outline card-secondary">
+        <div class="card-header">
+            <h3 class="card-title">[[#{s3_storage.connection.title}]]</h3>
+        </div>
+        <div class="card-body">
+            <form id="s3StorageSettingsForm" onsubmit="return false;" autocomplete="off">
+                <div class="form-group row">
+                    <label for="s3Endpoint" class="col-md-4 col-form-label">
+                        [[#{s3_storage.field.endpoint}]] (<span class="text-danger">*</span>)
+                    </label>
+                    <div class="col-md-6">
+                        <input type="text" name="endpoint" id="s3Endpoint" class="form-control"
+                               th:value="${settings.endpoint}">
+                    </div>
+                    <label id="s3EndpointErrorLabel" for="s3Endpoint"
+                           class="col-md-2 col-form-label text-danger d-none">
+                        <i class="far fa-times-circle"></i> <span id="s3EndpointError"></span>
+                    </label>
+                    <div class="col-md-8 offset-md-4">
+                        <small class="text-muted">[[#{s3_storage.field.endpoint_guide}]]</small>
+                    </div>
+                </div>
+                <div class="form-group row">
+                    <label for="s3Region" class="col-md-4 col-form-label">
+                        [[#{s3_storage.field.region}]]
+                    </label>
+                    <div class="col-md-6">
+                        <input type="text" name="region" id="s3Region" class="form-control"
+                               th:value="${settings.region}">
+                    </div>
+                    <label id="s3RegionErrorLabel" for="s3Region"
+                           class="col-md-2 col-form-label text-danger d-none">
+                        <i class="far fa-times-circle"></i> <span id="s3RegionError"></span>
+                    </label>
+                    <div class="col-md-8 offset-md-4">
+                        <small class="text-muted">[[#{s3_storage.field.region_guide}]]</small>
+                    </div>
+                </div>
+                <div class="form-group row">
+                    <label for="s3Bucket" class="col-md-4 col-form-label">
+                        [[#{s3_storage.field.bucket}]] (<span class="text-danger">*</span>)
+                    </label>
+                    <div class="col-md-6">
+                        <input type="text" name="bucket" id="s3Bucket" class="form-control"
+                               th:value="${settings.bucket}">
+                    </div>
+                    <label id="s3BucketErrorLabel" for="s3Bucket"
+                           class="col-md-2 col-form-label text-danger d-none">
+                        <i class="far fa-times-circle"></i> <span id="s3BucketError"></span>
+                    </label>
+                    <div class="col-md-8 offset-md-4">
+                        <small class="text-muted">[[#{s3_storage.field.bucket_guide}]]</small>
+                    </div>
+                </div>
+                <div class="form-group row">
+                    <label for="s3AccessKey" class="col-md-4 col-form-label">
+                        [[#{s3_storage.field.access_key}]] (<span class="text-danger">*</span>)
+                    </label>
+                    <div class="col-md-6">
+                        <input type="text" name="accessKey" id="s3AccessKey" class="form-control"
+                               autocomplete="off" spellcheck="false"
+                               th:value="${settings.accessKey}">
+                    </div>
+                    <label id="s3AccessKeyErrorLabel" for="s3AccessKey"
+                           class="col-md-2 col-form-label text-danger d-none">
+                        <i class="far fa-times-circle"></i> <span id="s3AccessKeyError"></span>
+                    </label>
+                </div>
+                <div class="form-group row">
+                    <label for="s3SecretKey" class="col-md-4 col-form-label">
+                        [[#{s3_storage.field.secret_key}]] (<span class="text-danger">*</span>)
+                    </label>
+                    <div class="col-md-6">
+                        <input type="password" name="secretKey" id="s3SecretKey" class="form-control"
+                               autocomplete="new-password" spellcheck="false" value=""
+                               th:placeholder="${settings.secretKeySet ? #messages.msg('s3_storage.field.secret_key_keep_placeholder') : ''}">
+                    </div>
+                    <label id="s3SecretKeyErrorLabel" for="s3SecretKey"
+                           class="col-md-2 col-form-label text-danger d-none">
+                        <i class="far fa-times-circle"></i> <span id="s3SecretKeyError"></span>
+                    </label>
+                    <div class="col-md-8 offset-md-4">
+                        <span id="s3SecretKeySetBadge" class="badge badge-success"
+                            th:classappend="${settings.secretKeySet ? '' : 'd-none'}">
+                            [[#{s3_storage.field.secret_key_saved}]]
+                        </span>
+                        <span id="s3SecretKeyNotSetBadge" class="badge badge-warning"
+                            th:classappend="${settings.secretKeySet ? 'd-none' : ''}">
+                            [[#{s3_storage.field.secret_key_not_set}]]
+                        </span>
+                        <small class="text-muted">[[#{s3_storage.field.secret_key_guide}]]</small>
+                    </div>
+                </div>
+                <div class="form-group row">
+                    <label for="s3PathStyle" class="col-md-4 col-form-label">
+                        [[#{s3_storage.field.path_style}]]
+                    </label>
+                    <div class="col-md-8 d-flex align-items-center">
+                        <div class="custom-control custom-switch">
+                            <input type="checkbox" class="custom-control-input"
+                                   name="pathStyle" id="s3PathStyle" value="true"
+                                   th:checked="${settings.pathStyle}">
+                            <label class="custom-control-label" for="s3PathStyle"></label>
+                        </div>
+                    </div>
+                    <div class="col-md-8 offset-md-4">
+                        <small class="text-muted">[[#{s3_storage.field.path_style_guide}]]</small>
+                    </div>
+                </div>
+                <div class="form-group row">
+                    <label for="s3Prefix" class="col-md-4 col-form-label">
+                        [[#{s3_storage.field.prefix}]]
+                    </label>
+                    <div class="col-md-6">
+                        <input type="text" name="prefix" id="s3Prefix" class="form-control"
+                               th:value="${settings.prefix}">
+                    </div>
+                    <label id="s3PrefixErrorLabel" for="s3Prefix"
+                           class="col-md-2 col-form-label text-danger d-none">
+                        <i class="far fa-times-circle"></i> <span id="s3PrefixError"></span>
+                    </label>
+                    <div class="col-md-8 offset-md-4">
+                        <small class="text-muted">[[#{s3_storage.field.prefix_guide}]]</small>
+                    </div>
+                </div>
+                <div class="form-group row">
+                    <label for="s3PresignExpirySeconds" class="col-md-4 col-form-label">
+                        [[#{s3_storage.field.presign_expiry_seconds}]] (<span class="text-danger">*</span>)
+                    </label>
+                    <div class="col-md-3">
+                        <input type="number" name="presignExpirySeconds" id="s3PresignExpirySeconds"
+                               class="form-control" step="1"
+                               th:min="${minPresignExpirySeconds}"
+                               th:max="${maxPresignExpirySeconds}"
+                               th:value="${settings.presignExpirySeconds}">
+                    </div>
+                    <label id="s3PresignExpirySecondsErrorLabel" for="s3PresignExpirySeconds"
+                           class="col-md-5 col-form-label text-danger d-none">
+                        <i class="far fa-times-circle"></i> <span id="s3PresignExpirySecondsError"></span>
+                    </label>
+                    <div class="col-md-8 offset-md-4">
+                        <small class="text-muted">[[#{s3_storage.field.presign_expiry_seconds_guide}]]</small>
+                    </div>
+                </div>
+                <div class="form-group row">
+                    <label for="s3PublicBaseUrl" class="col-md-4 col-form-label">
+                        [[#{s3_storage.field.public_base_url}]]
+                    </label>
+                    <div class="col-md-6">
+                        <input type="text" name="publicBaseUrl" id="s3PublicBaseUrl" class="form-control"
+                               th:value="${settings.publicBaseUrl}">
+                    </div>
+                    <label id="s3PublicBaseUrlErrorLabel" for="s3PublicBaseUrl"
+                           class="col-md-2 col-form-label text-danger d-none">
+                        <i class="far fa-times-circle"></i> <span id="s3PublicBaseUrlError"></span>
+                    </label>
+                    <div class="col-md-8 offset-md-4">
+                        <small class="text-muted">[[#{s3_storage.field.public_base_url_guide}]]</small>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-md-8 offset-md-4">
+                        <button type="button" id="s3SaveButton" class="btn btn-primary mr-2"
+                                onclick="s3Storage.saveSettings();">
+                            [[#{s3_storage.action.save}]]
+                        </button>
+                        <button type="button" id="s3TestConnectionButton" class="btn btn-outline-primary"
+                                onclick="s3Storage.testConnection();">
+                            [[#{s3_storage.action.test_connection}]]
+                        </button>
+                    </div>
+                    <div class="col-md-8 offset-md-4 mt-2">
+                        <small class="text-muted d-block">[[#{s3_storage.connection.test_guide}]]</small>
+                        <span id="s3TestResult" class="d-none"></span>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+    <div class="card card-outline card-secondary">
+        <div class="card-header">
+            <h3 class="card-title">[[#{s3_storage.public_read.title}]]</h3>
+        </div>
+        <div class="card-body">
+            <p class="text-muted">[[#{s3_storage.public_read.guide}]]</p>
+            <div class="row mb-2">
+                <div class="col-md-4">[[#{s3_storage.public_read.folder}]]</div>
+                <div class="col-md-8"><code id="s3PublicPrefix"></code></div>
+            </div>
+            <div class="row mb-3">
+                <div class="col-md-4">[[#{s3_storage.public_read.status}]]</div>
+                <div class="col-md-8">
+                    <span id="s3PublicReadStatus" class="badge badge-secondary"></span>
+                    <small id="s3PublicReadReason" class="text-muted ml-2"></small>
+                </div>
+            </div>
+            <div id="s3PrivateExposedWarning" class="alert alert-danger d-none">
+                <i class="fas fa-exclamation-triangle"></i> [[#{s3_storage.public_read.private_exposed}]]
+            </div>
+            <div class="row">
+                <div class="col-md-8 offset-md-4">
+                    <button type="button" id="s3PublicReadCheckButton" class="btn btn-outline-secondary mr-2"
+                            onclick="s3Storage.checkPublicRead();">
+                        [[#{s3_storage.public_read.check}]]
+                    </button>
+                    <button type="button" id="s3MakePublicButton" class="btn btn-outline-warning"
+                            onclick="s3Storage.onMakePublicButton();">
+                        [[#{s3_storage.public_read.make}]]
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="card card-outline card-secondary">
+        <div class="card-header">
+            <h3 class="card-title">[[#{s3_storage.pending.title}]]</h3>
+        </div>
+        <div class="card-body">
+            <p class="text-muted">[[#{s3_storage.pending.guide}]]</p>
+            <table class="table table-sm table-borderless mb-2">
+                <tbody>
+                    <tr>
+                        <th class="w-25">[[#{s3_storage.pending.media}]]</th>
+                        <td id="s3PendingMedia"></td>
+                    </tr>
+                    <tr>
+                        <th>[[#{s3_storage.pending.objects}]]</th>
+                        <td id="s3PendingObjects"></td>
+                    </tr>
+                    <tr>
+                        <th>[[#{s3_storage.pending.failing}]]</th>
+                        <td id="s3PendingFailing"></td>
+                    </tr>
+                </tbody>
+            </table>
+            <button type="button" id="s3PendingRefreshButton" class="btn btn-outline-secondary"
+                    onclick="s3Storage.loadPending();">
+                [[#{s3_storage.pending.refresh}]]
+            </button>
+        </div>
+    </div>
+    <div class="card card-outline card-secondary">
+        <div class="card-header">
+            <h3 class="card-title">[[#{s3_storage.migration.title}]]</h3>
+        </div>
+        <div class="card-body">
+            <p class="mb-1">[[#{s3_storage.migration.description}]]</p>
+            <p class="text-success mb-1">
+                <i class="fas fa-shield-alt"></i> [[#{s3_storage.migration.local_files_kept}]]
+            </p>
+            <p id="s3MigrationEnableFirst" class="text-warning"
+               th:classappend="${settings.active ? 'd-none' : ''}">
+                <i class="fas fa-exclamation-triangle"></i> [[#{s3_storage.migration.enable_first}]]
+            </p>
+            <div class="mb-3">
+                <button type="button" id="s3MigrationStartButton" class="btn btn-primary mr-2"
+                        onclick="s3Storage.onMigrationStartButton();">
+                    [[#{s3_storage.migration.start}]]
+                </button>
+                <button type="button" id="s3MigrationStopButton" class="btn btn-outline-danger d-none"
+                        onclick="s3Storage.stopMigration();">
+                    [[#{s3_storage.migration.stop}]]
+                </button>
+            </div>
+            <p id="s3MigrationInterrupted" class="text-warning d-none">
+                <i class="fas fa-exclamation-circle"></i> [[#{s3_storage.migration.interrupted}]]
+            </p>
+            <div class="progress mb-3">
+                <div id="s3MigrationProgressBar" class="progress-bar" role="progressbar"
+                     style="width: 0%" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+            </div>
+            <table class="table table-sm table-borderless mb-2">
+                <tbody>
+                    <tr>
+                        <th class="w-25">[[#{s3_storage.migration.state}]]</th>
+                        <td><span id="s3MigrationState" class="badge badge-secondary"></span></td>
+                    </tr>
+                    <tr>
+                        <th>[[#{s3_storage.migration.processed}]]</th>
+                        <td id="s3MigrationProcessed"></td>
+                    </tr>
+                    <tr>
+                        <th>[[#{s3_storage.migration.migrated}]]</th>
+                        <td id="s3MigrationMigrated"></td>
+                    </tr>
+                    <tr>
+                        <th>[[#{s3_storage.migration.skipped}]]</th>
+                        <td id="s3MigrationSkipped"></td>
+                    </tr>
+                    <tr>
+                        <th>[[#{s3_storage.migration.missing}]]</th>
+                        <td id="s3MigrationMissing"></td>
+                    </tr>
+                    <tr>
+                        <th>[[#{s3_storage.migration.failed}]]</th>
+                        <td id="s3MigrationFailed"></td>
+                    </tr>
+                    <tr>
+                        <th>[[#{s3_storage.migration.started_at}]]</th>
+                        <td id="s3MigrationStartedAt"></td>
+                    </tr>
+                    <tr>
+                        <th>[[#{s3_storage.migration.finished_at}]]</th>
+                        <td id="s3MigrationFinishedAt"></td>
+                    </tr>
+                </tbody>
+            </table>
+            <div id="s3MigrationErrorsWrapper" class="d-none">
+                <strong>[[#{s3_storage.migration.recent_errors}]]</strong>
+                <ul id="s3MigrationErrors" class="small text-danger mb-0"></ul>
+            </div>
+        </div>
+    </div>
+</div>
+<th:block layout:fragment="modals">
+    <th:block th:replace="~{fragments/prompt :: content(id='s3-storage-make-public-modal', title='s3_storage.public_read.confirm_title', confirmButton='s3_storage.public_read.confirm_button', closeButton='s3_storage.action.cancel', type='delete')}" />
+    <th:block th:replace="~{fragments/prompt :: content(id='s3-storage-migration-modal', title='s3_storage.migration.confirm_title', confirmButton='s3_storage.migration.confirm_button', closeButton='s3_storage.action.cancel')}" />
+</th:block>
+<th:block layout:fragment="import-module-scripts">
+    <script ezy:vsrc="/s3-storage/js/settings.js"></script>
+</th:block>
+<script layout:fragment="scripts" th:inline="javascript">
+/*<![CDATA[*/
+s3Storage.settings = /*[[${settings}]]*/ {};
+s3Storage.messages = {
+    enableFailed: /*[[#{js.s3_storage.status.enable_failed}]]*/ '',
+    disableFailed: /*[[#{js.s3_storage.status.disable_failed}]]*/ '',
+    disabled: /*[[#{js.s3_storage.status.disabled}]]*/ '',
+    enabled: /*[[#{js.s3_storage.status.enabled}]]*/ '',
+    connectionFailed: /*[[#{js.s3_storage.connection.failed}]]*/ '',
+    connectionOk: /*[[#{js.s3_storage.connection.ok}]]*/ '',
+    connectionTesting: /*[[#{js.s3_storage.connection.testing}]]*/ '',
+    saveFailed: /*[[#{js.s3_storage.settings.save_failed}]]*/ '',
+    saved: /*[[#{js.s3_storage.settings.saved}]]*/ '',
+    secretKeyKeepPlaceholder: /*[[#{s3_storage.field.secret_key_keep_placeholder}]]*/ '',
+    requestFailed: /*[[#{js.s3_storage.request_failed}]]*/ '',
+    publicReadChecking: /*[[#{js.s3_storage.public_read.checking}]]*/ '',
+    publicReadConfirm: /*[[#{js.s3_storage.public_read.confirm}]]*/ '',
+    publicReadMade: /*[[#{js.s3_storage.public_read.made}]]*/ '',
+    publicReadMakeFailed: /*[[#{js.s3_storage.public_read.make_failed}]]*/ '',
+    pendingCapped: /*[[#{js.s3_storage.pending.capped}]]*/ '',
+    pendingLoadFailed: /*[[#{js.s3_storage.pending.load_failed}]]*/ '',
+    migrationAlreadyRunning: /*[[#{js.s3_storage.migration.already_running}]]*/ '',
+    migrationConfirm: /*[[#{js.s3_storage.migration.confirm}]]*/ '',
+    migrationConfirmInactive: /*[[#{js.s3_storage.migration.confirm_inactive}]]*/ '',
+    migrationNotRunning: /*[[#{js.s3_storage.migration.not_running}]]*/ '',
+    migrationStartFailed: /*[[#{js.s3_storage.migration.start_failed}]]*/ '',
+    migrationStarted: /*[[#{js.s3_storage.migration.started}]]*/ '',
+    migrationStopRequested: /*[[#{js.s3_storage.migration.stop_requested}]]*/ ''
+};
+s3Storage.publicReadStatusTexts = {
+    READABLE: /*[[#{js.s3_storage.public_read.status.readable}]]*/ '',
+    PRIVATE_EXPOSED: /*[[#{js.s3_storage.public_read.status.private_exposed}]]*/ '',
+    NOT_READABLE: /*[[#{js.s3_storage.public_read.status.not_readable}]]*/ '',
+    UNKNOWN: /*[[#{js.s3_storage.public_read.status.unknown}]]*/ ''
+};
+s3Storage.migrationStateTexts = {
+    NOT_STARTED: /*[[#{js.s3_storage.migration.state.not_started}]]*/ '',
+    RUNNING: /*[[#{js.s3_storage.migration.state.running}]]*/ '',
+    COMPLETED: /*[[#{js.s3_storage.migration.state.completed}]]*/ '',
+    FAILED: /*[[#{js.s3_storage.migration.state.failed}]]*/ '',
+    STOPPED: /*[[#{js.s3_storage.migration.state.stopped}]]*/ ''
+};
+s3Storage.reasonTexts = {
+    accessDenied: /*[[#{js.s3_storage.reason.access_denied}]]*/ '',
+    bucketNotFound: /*[[#{js.s3_storage.reason.bucket_not_found}]]*/ '',
+    failed: /*[[#{js.s3_storage.reason.failed}]]*/ '',
+    invalidCredentials: /*[[#{js.s3_storage.reason.invalid_credentials}]]*/ '',
+    invalidSettings: /*[[#{js.s3_storage.reason.invalid_settings}]]*/ '',
+    notSupported: /*[[#{js.s3_storage.reason.not_supported}]]*/ '',
+    privateExposed: /*[[#{js.s3_storage.reason.private_exposed}]]*/ '',
+    s3Error: /*[[#{js.s3_storage.reason.s3_error}]]*/ '',
+    settingsIncomplete: /*[[#{js.s3_storage.reason.settings_incomplete}]]*/ '',
+    unreachable: /*[[#{js.s3_storage.reason.unreachable}]]*/ ''
+};
+s3Storage.errorCodeTexts = {
+    invalidBucketName: /*[[#{js.s3_storage.error.invalid_bucket_name}]]*/ '',
+    invalidEndpoint: /*[[#{js.s3_storage.error.invalid_endpoint}]]*/ '',
+    invalidPrefix: /*[[#{js.s3_storage.error.invalid_prefix}]]*/ '',
+    invalidUrl: /*[[#{js.s3_storage.error.invalid_url}]]*/ '',
+    outOfRange: /*[[#{js.s3_storage.error.out_of_range}]]*/ ''
+};
+ezyadmin.onPromptConfirmed = s3Storage.onPromptConfirmed;
+s3Storage.init();
+/*]]>*/
+</script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+S3 Storage 1.0.0 - first release
+
+English
+- Store EzyPlatform media on Amazon S3 or any S3-compatible storage (admin and web uploads).
+- Public media: 302 redirect to the public or CDN URL, long-lived Cache-Control on objects.
+- Private media: short-lived signed links, only for viewers the platform allows.
+- Public/private switching moves objects; replacing a file stores it under a new key; permanent delete removes objects.
+- Local fallback for media in upload/, plus a background migration with progress, stop and resume (local files are never deleted).
+- Settings page with connection test, public-read detection, a confirmed "make public/ readable" action, an on/off switch and an encrypted secret key.
+- Admin UI in English and Vietnamese.
+- Tested with MinIO; AWS S3, Cloudflare R2 and Wasabi are expected to work but are not tested.
+
+Tiếng Việt
+- Lưu media của EzyPlatform lên Amazon S3 hoặc dịch vụ tương thích S3 (upload từ admin và website).
+- Media công khai: chuyển hướng 302 sang link công khai hoặc CDN, object có Cache-Control dài hạn.
+- Media riêng tư: link ký tạm thời, chỉ cho người được nền tảng cho phép xem.
+- Đổi công khai/riêng tư thì chuyển object; thay file thì lưu với key mới; xoá vĩnh viễn thì xoá object.
+- Đọc dự phòng media trong upload/, kèm tác vụ chuyển dữ liệu chạy nền có tiến độ, dừng và chạy lại được (không xoá file local).
+- Trang cài đặt có kiểm tra kết nối, tự phát hiện public/ đọc công khai, nút mở công khai có xác nhận, công tắc bật/tắt và secret key được mã hoá.
+- Giao diện quản trị tiếng Việt và tiếng Anh.
+- Đã kiểm thử với MinIO; AWS S3, Cloudflare R2, Wasabi dự kiến chạy được nhưng chưa kiểm thử.

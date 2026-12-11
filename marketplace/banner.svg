@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1640" height="720" viewBox="0 0 1640 720">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1e3a8a"/>
+      <stop offset="1" stop-color="#0d9488"/>
+    </linearGradient>
+    <linearGradient id="bucket" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e2e8f0"/>
+      <stop offset="0.5" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#cbd5e1"/>
+    </linearGradient>
+  </defs>
+  <rect width="1640" height="720" fill="url(#bg)"/>
+  <!-- soft background circles -->
+  <g fill="#ffffff" opacity="0.06">
+    <circle cx="1500" cy="90" r="220"/>
+    <circle cx="120" cy="660" r="180"/>
+  </g>
+
+  <!-- text block -->
+  <g font-family="Helvetica Neue, Helvetica, Arial, sans-serif" fill="#ffffff">
+    <text x="110" y="300" font-size="124" font-weight="700">S3 Storage</text>
+    <text x="114" y="384" font-size="40" fill-opacity="0.92">Store EzyPlatform media on any</text>
+    <text x="114" y="436" font-size="40" fill-opacity="0.92">S3-compatible storage</text>
+  </g>
+  <!-- feature pills -->
+  <g font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="26" font-weight="600">
+    <rect x="110" y="490" width="196" height="54" rx="27" fill="#ffffff" fill-opacity="0.16"/>
+    <text x="208" y="526" text-anchor="middle" fill="#ffffff">Public + CDN</text>
+    <rect x="324" y="490" width="214" height="54" rx="27" fill="#ffffff" fill-opacity="0.16"/>
+    <text x="431" y="526" text-anchor="middle" fill="#ffffff">Signed links</text>
+    <rect x="556" y="490" width="226" height="54" rx="27" fill="#ffffff" fill-opacity="0.16"/>
+    <text x="669" y="526" text-anchor="middle" fill="#ffffff">Local fallback</text>
+  </g>
+
+  <!-- illustration: media cards flowing into bucket -->
+  <g transform="translate(1000,90)">
+    <!-- cloud -->
+    <g fill="#ffffff" opacity="0.2">
+      <circle cx="190" cy="150" r="78"/>
+      <circle cx="290" cy="110" r="100"/>
+      <circle cx="392" cy="160" r="72"/>
+      <rect x="112" y="150" width="352" height="84" rx="42"/>
+    </g>
+    <!-- media cards -->
+    <g transform="translate(36,40) rotate(-12)">
+      <rect width="120" height="96" rx="14" fill="#ffffff"/>
+      <rect x="10" y="10" width="100" height="62" rx="8" fill="#38bdf8"/>
+      <path d="M14 68 L46 36 L70 58 L84 46 L106 68 Z" fill="#0f766e"/>
+      <circle cx="86" cy="26" r="9" fill="#fde68a"/>
+    </g>
+    <g transform="translate(440,60) rotate(10)">
+      <rect width="104" height="128" rx="14" fill="#ffffff"/>
+      <rect x="14" y="18" width="76" height="10" rx="5" fill="#94a3b8"/>
+      <rect x="14" y="40" width="60" height="10" rx="5" fill="#cbd5e1"/>
+      <rect x="14" y="62" width="70" height="10" rx="5" fill="#cbd5e1"/>
+      <path d="M38 88 L38 114 L62 101 Z" fill="#f97316"/>
+    </g>
+    <!-- bucket -->
+    <g transform="translate(110,180)">
+      <path d="M0 80 L44 360 Q180 404 316 360 L360 80 Z" fill="url(#bucket)"/>
+      <ellipse cx="180" cy="80" rx="180" ry="46" fill="#f8fafc"/>
+      <ellipse cx="180" cy="80" rx="156" ry="32" fill="#334155"/>
+      <path d="M16 180 Q180 224 344 180" fill="none" stroke="#0d9488" stroke-width="16" stroke-linecap="round"/>
+      <path d="M32 280 Q180 320 328 280" fill="none" stroke="#1e3a8a" stroke-width="16" stroke-linecap="round" stroke-opacity="0.85"/>
+      <!-- arrow -->
+      <g fill="#fbbf24">
+        <rect x="160" y="-110" width="40" height="120" rx="12"/>
+        <path d="M180 100 L258 14 L102 14 Z" stroke="#fbbf24" stroke-width="12" stroke-linejoin="round"/>
+      </g>
+    </g>
+  </g>
+</svg>

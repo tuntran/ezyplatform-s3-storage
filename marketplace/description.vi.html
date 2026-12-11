@@ -1,0 +1,27 @@
+<p><strong>S3 Storage</strong> lưu media của EzyPlatform lên Amazon S3 hoặc bất kỳ dịch vụ lưu trữ tương thích S3 nào thay cho thư mục <code>upload/</code> trên máy chủ. Plugin gắn vào thư viện media sẵn có của nền tảng, nên admin và người dùng website vẫn upload và xem media như trước.</p>
+<h3>Tính năng</h3>
+<ul>
+<li>Upload từ thư viện media ở trang quản trị và từ website đi thẳng lên bucket; giới hạn kích thước, hạn mức dung lượng và tự giảm dung lượng ảnh của nền tảng vẫn được áp dụng.</li>
+<li>Media công khai được trả về bằng chuyển hướng 302 sang link công khai hoặc CDN của bạn, object có <code>Cache-Control</code> dài hạn.</li>
+<li>Media riêng tư chỉ mở được qua link ký tạm thời, và chỉ với người được nền tảng cho phép; người khác nhận 404.</li>
+<li>Đổi media giữa công khai và riêng tư thì object được chuyển sang thư mục tương ứng; thay file thì lưu với key mới, nên không bao giờ hiện lại bản cache cũ.</li>
+<li>Xoá vĩnh viễn media thì object trên S3 cũng bị xoá.</li>
+<li>Đọc dự phòng: media upload trước khi bật plugin vẫn được phục vụ từ <code>upload/</code>. Tác vụ chuyển dữ liệu chạy nền sao chép chúng lên S3, có tiến độ, dừng và chạy lại được, không xoá file local.</li>
+<li>Trang cài đặt: endpoint, region, bucket, access key, secret key (mã hoá khi lưu), kiểu đường dẫn path-style, tiền tố, thời hạn link ký và URL công khai/CDN.</li>
+<li>Nút kiểm tra kết nối, tự phát hiện thư mục <code>public/</code> có đọc công khai được không, nút mở công khai có bước xác nhận, và công tắc bật/tắt.</li>
+<li>Giao diện quản trị tiếng Việt và tiếng Anh.</li>
+</ul>
+<h3>Yêu cầu</h3>
+<ul>
+<li>EzyPlatform 0.0.2 trở lên, Java 8. Cài cả hai module (admin plugin và web plugin), rồi khởi động lại admin và web.</li>
+<li>Bucket đã tạo sẵn và một access key có quyền đọc, ghi, sao chép, xoá object (và tuỳ chọn quyền sửa bucket policy).</li>
+<li>Quyền admin <code>settings_management</code> để mở trang cài đặt.</li>
+</ul>
+<h3>Tương thích</h3>
+<p>Đã kiểm thử với MinIO. Các dịch vụ tương thích S3 khác như AWS S3, Cloudflare R2, Wasabi dự kiến hoạt động được nhưng chưa được kiểm thử.</p>
+<h3>Giới hạn</h3>
+<ul>
+<li>Không upload trực tiếp từ trình duyệt lên S3 (presigned PUT); file luôn đi qua máy chủ EzyPlatform.</li>
+<li>Không quản lý lifecycle hay CORS của bucket.</li>
+<li>Không có hạn mức dung lượng trên S3 và không purge CDN.</li>
+</ul>
