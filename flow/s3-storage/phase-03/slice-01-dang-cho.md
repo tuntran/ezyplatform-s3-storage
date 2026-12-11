@@ -27,7 +27,9 @@ Tạo project S3 Storage trên chợ ezyplatform.com (miễn phí) và upload bu
 
 ## Còn thiếu / rủi ro
 - Bản 1.0.0 đang `REVIEWING`, chờ nhân viên chợ duyệt và ký bundle; tác giả không tự duyệt được. Khi thành `RELEASABLE` cần chạy `ezymarket.py release --name s3-storage`, rồi kiểm lại trang công khai và đổi status lát thành done.
-- Ảnh chụp màn hình gallery chưa thêm (đang làm ở branch `docs/s3-screenshots`); thêm sau bằng `add-gallery`.
+- Tab Tài liệu trên chợ đang trống (project 106 chưa có bài PROJECT_DOCUMENT / PROJECT_TECHNICAL_DOCUMENT). Skill `dua-plugin-va-theme-len-cho-ezyplatform` và `ezymarket.py` (bản mới nhất, kiểm 2026-12-11) không có lệnh hay endpoint nào để tạo bài tài liệu hay upload ảnh cho bài; skill chỉ ghi các bài được quản lý tại https://ezyplatform.com/account/projects/s3-storage/docs. Không đoán endpoint, nên chưa thêm Hướng dẫn người dùng (vi/en) và Tài liệu kỹ thuật (`docs/user-guide.*.md`, `docs/architecture.md`, ảnh `docs/screenshots`).
+- Mô tả project chỉ có một trường `description` (API tạo/sửa project không có bản dịch theo ngôn ngữ), nên `?lang=vi` và `?lang=en` đều trả bản tiếng Anh. Muốn trang vi hiện tiếng Việt cần chợ hỗ trợ mô tả đa ngôn ngữ, hoặc chủ nhân đổi sang mô tả song ngữ.
+- Ảnh gallery: ảnh đã có trong `docs/screenshots` (PR #8), chưa thêm vào gallery bằng `add-gallery`.
 - API `released-projects/s3-storage` đã trả thông tin project, nhưng chưa có bản released.
 
 ## Bằng chứng
