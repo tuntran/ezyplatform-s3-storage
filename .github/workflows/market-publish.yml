@@ -1,0 +1,127 @@
+name: Publish to EzyPlatform market
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "publish = build, upload and release when allowed; release-only = release the version already approved by the market"
+        type: choice
+        options: [publish, release-only]
+        default: publish
+
+permissions:
+  contents: write
+
+concurrency:
+  group: market-publish
+  cancel-in-progress: false
+
+env:
+  PROJECT_NAME: s3-storage
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the latest market skill (ezymarket.py)
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/market-skill"
+          mkdir -p "$dir"
+          curl -fsSL --retry 3 -o "$dir.zip" \
+            "https://ezyplatform.com/api/v1/skill-library/skills/dua-plugin-va-theme-len-cho-ezyplatform/download"
+          unzip -q "$dir.zip" -d "$dir"
+          test -f "$dir/scripts/ezymarket.py"
+          echo "EZYMARKET=$dir/scripts/ezymarket.py" >> "$GITHUB_ENV"
+
+      - name: Check the market token
+        env:
+          EZY_MARKET_CREDENTIALS: ${{ secrets.EZY_MARKET_CREDENTIALS }}
+        run: python3 -I .github/scripts/market-auth.py
+
+      - name: Check the version
+        id: version
+        if: inputs.mode != 'release-only'
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: python3 -I .github/scripts/check-version.py "$TAG"
+
+      - uses: ./.github/actions/setup-ezyplatform
+        if: inputs.mode != 'release-only'
+
+      - name: Build the bundle
+        id: bundle
+        if: inputs.mode != 'release-only'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/build.sh" <<'BUILD'
+          set -euo pipefail
+          mvn -B -ntp -pl . clean install
+          mvn -B -ntp -pl s3-storage-sdk clean install
+          mvn -B -ntp -pl s3-storage-admin-plugin clean install -Pexport,\!test
+          mvn -B -ntp -pl s3-storage-web-plugin clean install -Pexport,\!test
+          ezy.sh package
+          BUILD
+          bash "$EZYDEV" run --home "$EZY_HOME" --dev-dir "$EZY_DEV_DIR" bash "$RUNNER_TEMP/build.sh"
+          zip="target/project/$PROJECT_NAME-$VERSION.zip"
+          test -f "$zip"
+          echo "zip=$zip" >> "$GITHUB_OUTPUT"
+          sha256sum "$zip"
+
+      - name: Upload the version to the market
+        if: inputs.mode != 'release-only'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          ZIP: ${{ steps.bundle.outputs.zip }}
+        run: |
+          timeout 20m python3 -I "$EZYMARKET" upload-version --name "$PROJECT_NAME" \
+            --version "$VERSION" --zip "$ZIP" \
+            --notes-file "marketplace/notes-$VERSION.txt" < /dev/null
+
+      - name: Attach the bundle to the GitHub Release
+        if: inputs.mode != 'release-only' && github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ZIP: ${{ steps.bundle.outputs.zip }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP" --clobber
+          else
+            gh release create "$TAG" "$ZIP" --verify-tag --title "$TAG" \
+              --notes-file "marketplace/notes-${TAG#v}.txt"
+          fi
+
+      - name: Release when the market allows it
+        run: |
+          set -euo pipefail
+          status="$(timeout 5m python3 -I "$EZYMARKET" status --name "$PROJECT_NAME" < /dev/null)"
+          echo "$status"
+          newest="$(printf '%s\n' "$status" | sed -n 's/^newest version: //p')"
+          {
+            echo "### Market publish: $PROJECT_NAME"
+            echo
+            echo "- Newest version state: \`$newest\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          case "$newest" in
+            RELEASABLE*)
+              timeout 5m python3 -I "$EZYMARKET" release --name "$PROJECT_NAME" < /dev/null
+              echo "- Released: https://ezyplatform.com/market/items/$PROJECT_NAME" >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            REVIEWING*)
+              echo "- The market is reviewing the bundle. Run this workflow again with mode release-only once it is approved." >> "$GITHUB_STEP_SUMMARY"
+              echo "Waiting for the market review (REVIEWING); nothing to release yet."
+              ;;
+            *)
+              echo "- Nothing to release (state: $newest)." >> "$GITHUB_STEP_SUMMARY"
+              echo "Nothing to release: $newest"
+              ;;
+          esac

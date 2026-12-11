@@ -63,6 +63,47 @@ Modules: `s3-storage-sdk` (shared engine), `s3-storage-admin-plugin`,
 See [docs/architecture.md](docs/architecture.md#testing) for what each test
 layer covers.
 
+### Release
+
+Pushing a version tag builds the bundle and submits it to the
+[EzyPlatform market](https://ezyplatform.com/market/items/s3-storage) through
+[market-publish.yml](.github/workflows/market-publish.yml). Pull requests and
+pushes to `main` only run [ci.yml](.github/workflows/ci.yml) (`mvn verify` on
+Java 8).
+
+1. Bump the version in `pom.xml`, the three child poms and both
+   `module.properties` files, and add `marketplace/notes-X.Y.Z.txt` (release
+   notes, under 3000 characters). Merge to `main`.
+2. Tag the merge commit and push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+3. The workflow fails fast if the tag differs from any pom, `module.properties`
+   or the notes file. Then it builds `s3-storage-X.Y.Z.zip` with the same
+   Maven and `ezy.sh package` commands as the manual build, uploads it with the latest
+   `ezymarket.py` (downloaded at run time, not stored in this repo), and
+   attaches the zip to the GitHub Release of the tag.
+4. The market bundle review is done by marketplace staff, so the version
+   normally stays `REVIEWING` and the job still succeeds; the job summary shows
+   the state. Once the version is approved (`RELEASABLE`), run the workflow again
+   from the Actions tab with `mode = release-only` to publish it. If the
+   state is already `RELEASABLE` at the end of a normal run, the job releases it.
+
+Required secret: `EZY_MARKET_CREDENTIALS` (repository secret). It holds the
+login token of the marketplace account that owns the `s3-storage` project, as
+the JSON entry for `https://ezyplatform.com` from
+`~/.ezyplatform/credentials.json`. The token has the rights of that whole
+account and lives for about 7 days. `ezymarket.py` has no API key and no refresh
+token, so CI cannot renew it: when the workflow reports an expired token, log
+in again and replace the secret:
+
+```sh
+python3 <skill-dir>/scripts/ezymarket.py login --force
+python3 -I -c "import json,os;d=json.load(open(os.path.expanduser('~/.ezyplatform/credentials.json')));print(json.dumps({'https://ezyplatform.com':d['https://ezyplatform.com']}))" \
+  | gh secret set EZY_MARKET_CREDENTIALS --repo tuntran/ezyplatform-s3-storage
+```
+
+`<skill-dir>` is the folder of the skill `dua-plugin-va-theme-len-cho-ezyplatform`.
+A version that was already uploaded cannot be uploaded again while it is
+`REVIEWING` or after it is released, so every release needs a new version number.
+
 ### Author
 
 tuntran. Package `com.tuntran.ezyplatform.s3storage`, version in
@@ -102,5 +143,36 @@ Xem mục [Development](#development) ở trên: MinIO chạy bằng
 `docker compose up -d` (API cổng 9100, console cổng 9101), chạy test bằng
 `mvn test`, đóng gói bằng `./export.sh`, kiểm chứng end-to-end bằng
 `scripts/e2e-verify.sh` trên một bản EzyPlatform thử nghiệm riêng.
+
+### Phát hành
+
+Đẩy tag phiên bản sẽ build bundle và gửi lên
+[chợ EzyPlatform](https://ezyplatform.com/market/items/s3-storage) qua
+[market-publish.yml](.github/workflows/market-publish.yml). Pull request và push
+vào `main` chỉ chạy [ci.yml](.github/workflows/ci.yml) (`mvn verify`, Java 8).
+
+1. Tăng version trong `pom.xml`, ba pom con và hai file `module.properties`,
+   thêm `marketplace/notes-X.Y.Z.txt` (ghi chú phát hành, dưới 3000 ký tự), rồi
+   merge vào `main`.
+2. Gắn tag lên commit đã merge và đẩy: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+3. Workflow dừng ngay nếu tag lệch với pom, `module.properties` hoặc file ghi chú.
+   Sau đó nó build `s3-storage-X.Y.Z.zip` bằng đúng các lệnh Maven và
+   `ezy.sh package` đã dùng khi build tay, upload bằng `ezymarket.py` bản mới nhất (tải lúc chạy, repo
+   không lưu bản sao) và gắn file zip vào GitHub Release của tag.
+4. Việc duyệt bundle do nhân viên chợ làm, nên bản thường ở trạng thái
+   `REVIEWING` và job vẫn thành công; trạng thái được ghi vào job summary. Khi bản
+   được duyệt (`RELEASABLE`), vào tab Actions chạy lại workflow với
+   `mode = release-only` để công khai. Nếu cuối một lần chạy bình thường trạng
+   thái đã là `RELEASABLE` thì job tự release.
+
+Secret cần đặt: `EZY_MARKET_CREDENTIALS` (repository secret), là mục JSON của
+`https://ezyplatform.com` trong `~/.ezyplatform/credentials.json` của tài khoản
+chủ project `s3-storage`. Token có quyền của cả tài khoản và sống khoảng 7 ngày.
+`ezymarket.py` không có API key hay refresh token, nên CI không tự làm mới được:
+khi workflow báo token hết hạn, đăng nhập lại và thay secret bằng hai lệnh ở
+mục [Release](#release) ở trên.
+
+Mỗi lần phát hành cần số phiên bản mới: không upload lại được một phiên bản đang
+`REVIEWING` hoặc đã công khai.
 
 Tác giả: tuntran.
