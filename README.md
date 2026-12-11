@@ -109,6 +109,29 @@ A version that was already uploaded cannot be uploaded again while it is
 tuntran. Package `com.tuntran.ezyplatform.s3storage`, version in
 [pom.xml](pom.xml).
 
+#### Market page sync
+
+[market-sync.yml](.github/workflows/market-sync.yml) keeps the market page equal
+to the repository. It runs on every push to `main` that changes `docs/**`,
+`marketplace/**` or `README.md`, from the Actions tab (`dry-run` input prints the
+diff only), and at the end of every publish run. It uses the same secret and
+runs [market-sync.py](.github/scripts/market-sync.py), which only changes what
+differs, so running it again reports no changes:
+
+- the three docs articles (`docs/user-guide.vi.md`, `docs/user-guide.en.md`,
+  `docs/architecture.md`), matched by slug; images are uploaded once, links
+  between the articles point to the market and other relative links to GitHub;
+- the description (`marketplace/description.html`) and the other fields of
+  `marketplace/project.json`;
+- the icon and banner (only when the files change) and the gallery (up to 12
+  images from `docs/screenshots`; images removed from the repo leave the gallery).
+
+The market has no README page, so `README.md` is not uploaded. Locally, after
+logging in with `ezymarket.py`, run
+`python3 -I .github/scripts/market-sync.py --dry-run` first, then without the flag.
+When the token has expired the job fails with the steps to renew it, the same as
+above.
+
 ## Tiếng Việt
 
 S3 Storage là plugin EzyPlatform (gồm admin plugin và web plugin) lưu tệp media
@@ -171,6 +194,27 @@ chủ project `s3-storage`. Token có quyền của cả tài khoản và sống
 `ezymarket.py` không có API key hay refresh token, nên CI không tự làm mới được:
 khi workflow báo token hết hạn, đăng nhập lại và thay secret bằng hai lệnh ở
 mục [Release](#release) ở trên.
+
+#### Đồng bộ trang chợ
+
+[market-sync.yml](.github/workflows/market-sync.yml) giữ trang chợ khớp với repo.
+Workflow chạy khi push vào `main` có thay đổi `docs/**`, `marketplace/**` hoặc
+`README.md`, chạy tay ở tab Actions (tuỳ chọn `dry-run` chỉ in diff) và chạy ở
+cuối mỗi lần phát hành. Nó dùng cùng secret và chạy
+[market-sync.py](.github/scripts/market-sync.py), chỉ sửa chỗ khác nhau nên chạy
+lại sẽ báo không có thay đổi:
+
+- ba bài tài liệu (`docs/user-guide.vi.md`, `docs/user-guide.en.md`,
+  `docs/architecture.md`), khớp theo slug; ảnh chỉ upload một lần, link giữa các
+  bài trỏ về chợ còn link tương đối khác trỏ về GitHub;
+- mô tả (`marketplace/description.html`) và các trường còn lại của
+  `marketplace/project.json`;
+- icon và banner (chỉ khi file đổi) và gallery (tối đa 12 ảnh từ
+  `docs/screenshots`; ảnh bị xoá khỏi repo sẽ rời gallery).
+
+Chợ không có trang README nên `README.md` không được upload. Chạy ở máy cá nhân
+sau khi đăng nhập bằng `ezymarket.py`: `python3 -I .github/scripts/market-sync.py --dry-run`
+trước, rồi chạy không cờ. Token hết hạn thì job fail kèm các bước làm mới, như trên.
 
 Mỗi lần phát hành cần số phiên bản mới: không upload lại được một phiên bản đang
 `REVIEWING` hoặc đã công khai.
