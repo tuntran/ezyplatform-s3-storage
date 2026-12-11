@@ -2,7 +2,7 @@
 kind: slice
 id: s3-storage.p04.s02
 title: SigV4 signer, mã hoá URI và test vector chính thức
-status: todo                # todo | doing | review | done | blocked | dropped
+status: review               # todo | doing | review | done | blocked | dropped
 depends_on: [s3-storage.p04.s01]   # phải xong trước
 related: []      # liên quan, không chặn
 tags: [s3, sigv4]
@@ -11,7 +11,7 @@ kind_of_work: code  # code | research | design | debug | data | docs | review
 rework: 0                   # số lần bị review/QA trả về phải sửa
 rework_cause: []            # mỗi lần rework một giá trị: context | spec | gate | model | other
 escalations: []             # các lần nâng model, vd [sonnet>opus]
-tasks: []                   # task id Orca của các worker đã làm lát này
+tasks: [task_7248ebf3d264]                   # task id Orca của các worker đã làm lát này
 owner: worker             # worker | bot:<tên> | chủ nhân
 updated: 2026-12-11
 ---
@@ -45,11 +45,11 @@ Viết bộ ký AWS Signature V4 thuần Java 8 (không I/O) cho S3: ký header 
 - File lát này.
 
 ## Done means
-- [ ] `S3Signer` ký header và presigned đúng 5 vector S3 ở trên (sau khi đối chiếu tài liệu) và mọi ca `aws-sig-v4-test-suite` đã chọn (so cả canonical request, string to sign và chữ ký).
-- [ ] Test có ca key có ký tự đặc biệt (`a b+c/ä~*.txt`, `//`), query rỗng giá trị, header gộp khoảng trắng, cổng không mặc định trong host.
-- [ ] Không phụ thuộc mới (chỉ JDK `javax.crypto.Mac`, `MessageDigest`); không đụng MinIO.
-- [ ] `mvn -B verify` của sdk xanh, 0 vi phạm checkstyle.
-- [ ] File lát ghi Đã làm, Còn thiếu, Bằng chứng; `flowboard check flow` sạch; commit lên nhánh `tuntran/s3-drop-aws-sdk`.
+- [x] `S3Signer` ký header và presigned đúng 5 vector S3 ở trên (sau khi đối chiếu tài liệu) và mọi ca `aws-sig-v4-test-suite` đã chọn (so cả canonical request, string to sign và chữ ký).
+- [x] Test có ca key có ký tự đặc biệt (`a b+c/ä~*.txt`, `//`), query rỗng giá trị, header gộp khoảng trắng, cổng không mặc định trong host.
+- [x] Không phụ thuộc mới (chỉ JDK `javax.crypto.Mac`, `MessageDigest`); không đụng MinIO.
+- [x] `mvn -B verify` của sdk xanh, 0 vi phạm checkstyle.
+- [x] File lát ghi Đã làm, Còn thiếu, Bằng chứng; `flowboard check flow` sạch; commit lên nhánh `tuntran/s3-drop-aws-sdk`.
 
 ## Lệnh kiểm tra
 - Từ gốc repo: `ak host gate -- bash /tmp/s3skill/pkg/scripts/ezydev.sh run --dir /private/tmp/ezy-s3-test --dev-dir /private/tmp/ezy-s3-test/dev mvn -B -pl s3-storage-sdk verify` (không `-o`; nếu `/tmp/s3skill` mất thì tải lại theo `task.md`; cần `mvn -pl . install` gốc trước nếu báo thiếu parent).
@@ -57,10 +57,16 @@ Viết bộ ký AWS Signature V4 thuần Java 8 (không I/O) cho S3: ký header 
 - `flowboard check flow`.
 
 ## Đã làm
-- Chưa.
+- `S3Signer` (package `client`): constructor `(accessKey, secretKey)` và `(accessKey, secretKey, service)`; `signHeaders(...)` đúng API đề xuất, trả `x-amz-date`, `x-amz-content-sha256`, `Authorization` (định dạng `Credential=..., SignedHeaders=..., Signature=...`); `presign(method, host, canonicalUri, query, region, now, expirySeconds)` trả chuỗi query đã mã hoá, `X-Amz-Signature` cuối; hằng `EMPTY_SHA256`, `UNSIGNED_PAYLOAD`; `sha256Hex(byte[])`, `sha256Hex(File)` (buffer 64 KiB).
+- Lệch/bổ sung so với đề xuất: thêm hai method công khai `sign(...)` và `presign(..., headers, payloadHash, ..., expirySeconds)` trả `SignResult` (canonical request, string to sign, chữ ký) để test đối chiếu từng bước với bộ test suite. Signer ký mọi header trong map `headers` cộng `host` và `x-amz-date` (cách chọn: ký mọi header truyền vào); client thật chỉ truyền `x-amz-*`, `content-type`, `cache-control`, `content-md5`. Query rỗng giá trị ghi `name=`. Không đụng `S3StorageUrls` (dùng lại `encodeSegment`).
+- Test `S3SignerTest`: 13 ca `aws-sig-v4-test-suite` x 2 (header và query/presign, so canonical request, string to sign, chữ ký) + 5 vector S3 + ca key đặc biệt (`a b+c/ä~*.txt`, `//`, `../`), query rỗng, header gộp khoảng trắng, host có cổng, sha256 file.
+- Vector: chép nguyên văn từ aws-c-auth commit `e7aab8cc40218f0cdba895c44f21b821516b8327` vào `s3-storage-sdk/src/test/resources/sigv4/` (có README ghi nguồn); 13 ca: `get-vanilla`, `get-vanilla-query`, `get-vanilla-query-order-key-case`, `get-vanilla-query-unreserved`, `get-vanilla-utf8-query`, `get-vanilla-empty-query-key`, `get-header-key-duplicate`, `get-header-value-order`, `get-header-value-trim`, `get-header-value-multiline`, `post-vanilla`, `post-header-key-sort`, `post-x-www-form-urlencoded` (đều có trong repo).
+- Đối chiếu 5 chữ ký S3 với trang AWS (bản Wayback 2026-04-25 của sig-v4-header-based-auth và sigv4-query-string-auth; trang gốc hiện chuyển hướng về Welcome nên không tải thẳng được): cả 5 chữ ký trong Bối cảnh đều khớp, kể cả sha256 body PUT `44ce7dd6...b072`.
 
 ## Còn thiếu / rủi ro
-- Chữ ký kỳ vọng trong Bối cảnh ghi theo trí nhớ của lát 4.1; phải đối chiếu trang AWS. Lệch thì tin tài liệu.
+- Chưa nối vào client (lát sau). `Authorization` dùng `, ` giữa các phần (AWS chấp nhận; trang tài liệu viết liền không cách).
+- Chưa chạy toàn bộ test sdk (integration test cần MinIO), chỉ `-Dtest=S3SignerTest` theo lệnh của lát.
 
 ## Bằng chứng
-- commit, kết quả test
+- Test: `S3SignerTest` 37 test, 0 lỗi ; `mvn -B -pl s3-storage-sdk verify -Dtest=S3SignerTest` BUILD SUCCESS, 0 vi phạm checkstyle (2026-12-11).
+- commit: xem `git log` nhánh `tuntran/s3-drop-aws-sdk`.

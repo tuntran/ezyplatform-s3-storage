@@ -3,6 +3,8 @@ kind: task
 id: s3-storage
 title: Plugin S3 Storage cho EzyPlatform (issue #1)
 status: doing
+approval: approved
+approved_at: 2026-12-11   # 16:46 (+07)
 depends_on: []
 related: []
 tags: [ezyplatform, s3, plugin]
