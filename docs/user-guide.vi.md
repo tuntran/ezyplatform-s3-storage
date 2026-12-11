@@ -33,7 +33,7 @@ trang.
 - Trang cài đặt nằm ở **S3 Storage > Cài đặt** trong menu admin, và cần quyền
   admin `settings_management`.
 
-![Trang cài đặt](screenshots/e2e/01-admin-settings-vi.png)
+![Trang cài đặt](screenshots/01-settings-vi.png)
 
 ## Cài đặt
 
@@ -71,7 +71,7 @@ object không chuyển ra khỏi tiền tố cũ được thì không được p
 chưa lưu. Ô secret để trống thì dùng secret đã lưu. Phép kiểm tra xác nhận bucket
 tồn tại, rồi ghi và xoá một object thử nhỏ dưới tiền tố.
 
-![Kiểm tra kết nối](screenshots/e2e/02-test-connection-success.png)
+![Kiểm tra kết nối thành công](screenshots/02-test-connection-ok.png)
 
 Khi thất bại, thông báo nêu rõ nguyên nhân: sai key, bị từ chối truy cập, không
 tìm thấy bucket, không kết nối được tới endpoint, cài đặt không hợp lệ, dịch vụ
@@ -136,6 +136,8 @@ Công tắc **Dùng S3 Storage cho media** quyết định media mới được 
   thể vẫn dùng nơi lưu cũ.
 
 ![Đang bật](screenshots/e2e/08-switch-on.png)
+
+![Lỗi chặn bật khi private/ bị lộ](screenshots/03-enable-blocked-private-exposed.png)
 
 ## Media hoạt động thế nào
 
@@ -283,6 +285,12 @@ không làm hỏng gì; hãy chuyển chúng lên S3 khi thuận tiện.
 
 ![Media cũ vẫn phục vụ từ local](screenshots/e2e/22-legacy-local-media-served-locally.png)
 
+![Thư viện media có ảnh đã lên S3](screenshots/04-media-library-on-s3.png)
+
+![Media công khai](screenshots/05-media-public-detail.png)
+
+![Media riêng tư sau khi đổi](screenshots/06-media-private-detail.png)
+
 ## Chuyển tệp local
 
 **Chuyển tệp local lên S3** chép media local hiện có lên S3 ở chế độ chạy nền.
@@ -295,6 +303,8 @@ không làm hỏng gì; hãy chuyển chúng lên S3 khi thuận tiện.
    admin.
 
 ![Chuyển xong](screenshots/e2e/29-admin-settings-vi-public-migration.png)
+
+![Tiến độ chuyển tệp local](screenshots/07-migration-progress.png)
 
 Quá trình chuyển làm gì:
 
