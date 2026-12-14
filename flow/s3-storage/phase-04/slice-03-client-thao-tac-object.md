@@ -2,7 +2,7 @@
 kind: slice
 id: s3-storage.p04.s03
 title: Lớp HTTP S3 trên ezyhttp và PUT, GET, HEAD, DELETE, COPY
-status: doing               # todo | doing | review | done | blocked | dropped
+status: done                # todo | doing | review | done | blocked | dropped
 depends_on: [s3-storage.p04.s02]   # phải xong trước
 related: []      # liên quan, không chặn
 tags: [s3, ezyhttp]
@@ -13,7 +13,7 @@ rework_cause: []            # mỗi lần rework một giá trị: context | spe
 escalations: []             # các lần nâng model, vd [sonnet>opus]
 tasks: []                   # task id Orca của các worker đã làm lát này
 owner: worker             # worker | bot:<tên> | chủ nhân
-updated: 2026-12-11
+updated: 2026-12-14
 ---
 
 ## Tóm tắt
@@ -48,11 +48,11 @@ Dựng lớp gửi request S3 có ký trên `com.tvd12.ezyhttp.client.HttpClient
 - File lát này.
 
 ## Done means
-- [ ] Thao tác object và HeadBucket của `S3StorageClient` đi qua `S3HttpClient`/ezyhttp, không còn gọi `MinioClient` cho chúng.
-- [ ] Test server giả kiểm: header ký đúng (dựng lại chữ ký bằng `S3Signer` phía server), body nhị phân nguyên vẹn, CopyObject có `Content-Length: 0` và hai header copy, HEAD 404 → `statObject` trả `null`, HEAD 403 → lỗi `AccessDenied`, lỗi XML được parse, `200` có `<Error>` khi copy là lỗi, header response `etag`/`ETag` đều đọc được, path-style và virtual-host dựng đúng URL và `Host`, bucket có dấu chấm qua https dùng path-style, region rỗng gọi `?location` một lần rồi cache.
-- [ ] Integration test MinIO hiện có (`S3StorageClientIntegrationTest`, `S3StorageMediaFilesIntegrationTest`, `S3StorageMediaVisibilityIntegrationTest`, `AdminS3StorageMediaMigratorIntegrationTest`) xanh với client mới (MinioClient quản trị trong test vẫn dùng được ở lát này).
-- [ ] `mvn -B verify` (sdk, admin-plugin, web-plugin) xanh, 0 vi phạm checkstyle; số test không giảm.
-- [ ] File lát ghi Đã làm, Còn thiếu, Bằng chứng; `flowboard check flow` sạch; commit lên nhánh `tuntran/s3-drop-aws-sdk`.
+- [x] Thao tác object và HeadBucket của `S3StorageClient` đi qua `S3HttpClient`/ezyhttp, không còn gọi `MinioClient` cho chúng.
+- [x] Test server giả kiểm: header ký đúng (dựng lại chữ ký bằng `S3Signer` phía server), body nhị phân nguyên vẹn, CopyObject có `Content-Length: 0` và hai header copy, HEAD 404 → `statObject` trả `null`, HEAD 403 → lỗi `AccessDenied`, lỗi XML được parse, `200` có `<Error>` khi copy là lỗi, header response `etag`/`ETag` đều đọc được, path-style và virtual-host dựng đúng URL và `Host`, bucket có dấu chấm qua https dùng path-style, region rỗng gọi `?location` một lần rồi cache.
+- [x] Integration test MinIO hiện có (`S3StorageClientIntegrationTest`, `S3StorageMediaFilesIntegrationTest`, `S3StorageMediaVisibilityIntegrationTest`, `AdminS3StorageMediaMigratorIntegrationTest`) xanh với client mới (MinioClient quản trị trong test vẫn dùng được ở lát này).
+- [x] `mvn -B verify` (sdk, admin-plugin, web-plugin) xanh, 0 vi phạm checkstyle; số test không giảm.
+- [x] File lát ghi Đã làm, Còn thiếu, Bằng chứng; `flowboard check flow` sạch; commit lên nhánh `tuntran/s3-drop-aws-sdk`.
 
 ## Lệnh kiểm tra
 - `docker compose up -d` rồi kiểm health như Bối cảnh.
@@ -64,12 +64,14 @@ Dựng lớp gửi request S3 có ký trên `com.tvd12.ezyhttp.client.HttpClient
 - `S3StorageClient` chuyển PutObject (file, byte[]), CopyObject, DeleteObject, HeadObject và HeadBucket sang `S3HttpClient`; giữ `MinioClient` cho presign và bucket policy. Factory dựng cả hai.
 - `AdminS3StorageFailures` thêm nhánh `S3ErrorResponseException`.
 - Test mới: `S3EndpointTest`, `S3XmlTest`, `S3HttpClientTest` (server giả); thêm ca vào `AdminS3StorageFailuresTest`.
-- Chưa làm GetObject qua `S3HttpClient.download` kiểm bằng test riêng ngoài mã đã viết.
+- Sửa `S3HttpClient.download` (GetObject) cho đúng giới hạn 100 ký tự của checkstyle; thêm hai test `downloadObjectIsSignedAndBinarySafeTest` và `downloadObjectNotFoundIsParsedTest` (server giả: ký đúng, body nhị phân nguyên vẹn, 404 → `S3ErrorResponseException` `NoSuchKey`).
+- `S3StorageClient` chưa có method GetObject; việc đọc object được dùng ở lát sau qua `S3HttpClient.download`.
 
 ## Còn thiếu / rủi ro
-- Chưa có kết quả `mvn -B verify` sạch cho bản cuối: lần chạy đầu (trước khi sửa test region) chỉ lỗi 1 test do chính test dùng region rỗng (đã sửa dòng 68 của `S3HttpClientTest`); các lần chạy sau bị `ak host gate` chặn hoặc bị cắt vì máy quá tải (load 30 đến 56), log trống.
-- Chưa chạy `flowboard check`, chưa commit.
 - `HttpClient.request` log DEBUG header `Authorization` (không chứa secret). Nếu review không chấp nhận thì chuyển GET/HEAD/DELETE sang đường không log.
+- Presigned, bucket policy, ListObjects còn dùng `MinioClient` đến lát 4.4.
 
 ## Bằng chứng
 - Lần verify đầu: 241 test, 1 lỗi do test (đã sửa). Chưa có lần xanh toàn bộ.
+- Lần verify cuối (MinIO local bật): sdk 243 test, admin-plugin 110, web-plugin 1, 0 lỗi, 0 vi phạm checkstyle, BUILD SUCCESS.
+- Lệnh: `ak host gate -- bash /tmp/s3skill/pkg/scripts/ezydev.sh run --dir /private/tmp/ezy-s3-test --dev-dir /private/tmp/ezy-s3-test/dev mvn -B verify`.

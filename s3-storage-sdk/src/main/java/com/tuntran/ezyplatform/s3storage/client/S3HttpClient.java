@@ -56,7 +56,11 @@ public class S3HttpClient {
     public void download(String key, OutputStream outputStream)
         throws S3ErrorResponseException, IOException {
         S3Request request = new S3Request(HttpMethod.GET, key);
-        Map<String, String> headers = signedHeaders(request, S3Signer.EMPTY_SHA256, resolveRegion());
+        Map<String, String> headers = signedHeaders(
+            request,
+            S3Signer.EMPTY_SHA256,
+            resolveRegion()
+        );
         DownloadRequest downloadRequest = new DownloadRequest(
             endpoint.url(key, request.queryString())
         )

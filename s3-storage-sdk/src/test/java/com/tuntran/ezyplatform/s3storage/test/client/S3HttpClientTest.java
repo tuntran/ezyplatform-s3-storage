@@ -2,13 +2,16 @@ package com.tuntran.ezyplatform.s3storage.test.client;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import com.tuntran.ezyplatform.s3storage.client.S3Endpoint;
 import com.tuntran.ezyplatform.s3storage.client.S3ErrorResponseException;
+import com.tuntran.ezyplatform.s3storage.client.S3HttpClient;
 import com.tuntran.ezyplatform.s3storage.client.S3Signer;
 import com.tuntran.ezyplatform.s3storage.client.S3StorageClient;
 import com.tuntran.ezyplatform.s3storage.client.S3StorageClientFactory;
 import com.tuntran.ezyplatform.s3storage.client.S3StorageException;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageObjectInfo;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageSettings;
+import com.tvd12.ezyhttp.client.HttpClient;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
@@ -323,6 +326,48 @@ public class S3HttpClientTest {
             "media.localhost:" + server.getAddress().getPort()
         );
         assertValidSignature(request, "us-east-1");
+    }
+
+    @Test
+    public void downloadObjectIsSignedAndBinarySafeTest() throws Exception {
+        byte[] data = new byte[150000];
+        new Random(13).nextBytes(data);
+        responder = exchange -> new Reply(200, null, data);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        newHttpClient().download("dir/a b.bin", out);
+        assertEquals(out.toByteArray(), data);
+        Recorded request = requests.get(0);
+        assertEquals(request.method, "GET");
+        assertEquals(request.path, "/media/dir/a%20b.bin");
+        assertValidSignature(request, "us-east-1");
+    }
+
+    @Test
+    public void downloadObjectNotFoundIsParsedTest() throws Exception {
+        responder = exchange -> new Reply(
+            404,
+            null,
+            "<Error><Code>NoSuchKey</Code><Message>gone</Message></Error>"
+                .getBytes(StandardCharsets.UTF_8)
+        );
+        S3ErrorResponseException error = expectThrows(
+            S3ErrorResponseException.class,
+            () -> newHttpClient().download("missing", new ByteArrayOutputStream())
+        );
+        assertEquals(error.getCode(), "NoSuchKey");
+        assertEquals(error.getStatusCode(), 404);
+    }
+
+    private S3HttpClient newHttpClient() {
+        S3StorageSettings settings = newSettings("us-east-1", true);
+        return new S3HttpClient(
+            HttpClient.builder().connectTimeout(5000).readTimeout(5000).build(),
+            new S3Endpoint(settings),
+            new S3Signer(ACCESS_KEY, SECRET_KEY),
+            "us-east-1",
+            5000,
+            5000
+        );
     }
 
     private S3StorageClient newClient(String region, boolean pathStyle) {
