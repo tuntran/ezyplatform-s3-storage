@@ -79,6 +79,23 @@ public class S3HttpClient {
         }
     }
 
+    public S3Endpoint getEndpoint() {
+        return endpoint;
+    }
+
+    public String presign(HttpMethod method, String key, Date now, int expirySeconds)
+        throws IOException {
+        return signer.presign(
+            method.name(),
+            endpoint.hostHeader(),
+            endpoint.canonicalUri(key),
+            null,
+            resolveRegion(),
+            now,
+            expirySeconds
+        );
+    }
+
     public String resolveRegion() throws IOException {
         if (!isBlank(configuredRegion)) {
             return configuredRegion;

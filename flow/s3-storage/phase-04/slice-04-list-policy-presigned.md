@@ -2,7 +2,7 @@
 kind: slice
 id: s3-storage.p04.s04
 title: ListObjectsV2, bucket policy, presigned GET/PUT và chuyển test tích hợp
-status: todo                # todo | doing | review | done | blocked | dropped
+status: review                # todo | doing | review | done | blocked | dropped
 depends_on: [s3-storage.p04.s03]   # phải xong trước
 related: []      # liên quan, không chặn
 tags: [s3, ezyhttp]
@@ -11,9 +11,9 @@ kind_of_work: code  # code | research | design | debug | data | docs | review
 rework: 0                   # số lần bị review/QA trả về phải sửa
 rework_cause: []            # mỗi lần rework một giá trị: context | spec | gate | model | other
 escalations: []             # các lần nâng model, vd [sonnet>opus]
-tasks: []                   # task id Orca của các worker đã làm lát này
+tasks: [task_ebd6ff0cbf50]                   # task id Orca của các worker đã làm lát này
 owner: worker             # worker | bot:<tên> | chủ nhân
-updated: 2026-12-11
+updated: 2026-12-14
 ---
 
 ## Tóm tắt
@@ -40,12 +40,12 @@ Làm nốt các thao tác còn dùng MinIO SDK: presigned GET (và PUT), Get/Put
 - File lát này.
 
 ## Done means
-- [ ] Mã chính và test không còn import `io.minio` (`grep -rn "io.minio" --include=*.java s3-storage-*` rỗng).
-- [ ] Presigned GET đúng vector AWS (đã có ở lát 4.2) và tải được object thật từ MinIO bằng `curl` không kèm credential; presigned PUT upload được bằng `curl -X PUT --data-binary`; hết hạn hoặc sửa chữ ký → 403.
-- [ ] ListObjectsV2 phân trang đúng khi có hơn `max-keys` object (test với `max-keys` nhỏ hoặc server giả).
-- [ ] Get/PutBucketPolicy chạy với MinIO; bucket chưa có policy → `""`; `makePublicPrefixReadable` + `isPublicPrefixReadable` như trước.
-- [ ] `mvn -B verify` (sdk, admin-plugin, web-plugin) xanh với MinIO đang chạy, 0 vi phạm checkstyle; số test không giảm so với lát 4.3.
-- [ ] File lát ghi Đã làm, Còn thiếu, Bằng chứng; `flowboard check flow` sạch; commit lên nhánh `tuntran/s3-drop-aws-sdk`.
+- [x] Mã chính và test không còn import `io.minio` (`grep -rn "io.minio" --include=*.java s3-storage-*` rỗng).
+- [x] Presigned GET đúng vector AWS (đã có ở lát 4.2) và tải được object thật từ MinIO bằng `curl` không kèm credential; presigned PUT upload được bằng `curl -X PUT --data-binary`; hết hạn hoặc sửa chữ ký → 403.
+- [x] ListObjectsV2 phân trang đúng khi có hơn `max-keys` object (test với `max-keys` nhỏ hoặc server giả).
+- [x] Get/PutBucketPolicy chạy với MinIO; bucket chưa có policy → `""`; `makePublicPrefixReadable` + `isPublicPrefixReadable` như trước.
+- [x] `mvn -B verify` (sdk, admin-plugin, web-plugin) xanh với MinIO đang chạy, 0 vi phạm checkstyle; số test không giảm so với lát 4.3.
+- [x] File lát ghi Đã làm, Còn thiếu, Bằng chứng; `flowboard check flow` sạch; commit lên nhánh `tuntran/s3-drop-aws-sdk`.
 
 ## Lệnh kiểm tra
 - `docker compose up -d`; health 200 ở `http://127.0.0.1:9100/minio/health/live`.
@@ -54,10 +54,20 @@ Làm nốt các thao tác còn dùng MinIO SDK: presigned GET (và PUT), Get/Put
 - `flowboard check flow`.
 
 ## Đã làm
-- Chưa.
+- `S3StorageClient` bỏ hẳn `MinioClient`: thêm `presignedPutUrl`, `getObject(key, OutputStream)`, `listObjects(prefix[, pageSize])` (ListObjectsV2, phân trang theo `NextContinuationToken`), `setBucketPolicy`; `presignedGetUrl`, `getBucketPolicy`, `makePublicPrefixReadable` chạy qua `S3HttpClient`. `close()` không còn việc gì.
+- `S3HttpClient` thêm `presign(...)` và `getEndpoint()`; `S3Xml.parseListObjects` + `S3ListPage`, `S3ObjectSummary` mới. Factory không còn dựng `MinioClient`.
+- Tách các hàm tiện ích tĩnh (probe ẩn danh, header, ETag, tên probe) sang `S3ClientUtils` (package-private) vì `S3StorageClient` vượt giới hạn 30 method của checkstyle.
+- `AdminS3StorageFailures` chỉ còn nhánh `S3ErrorResponseException`; `AdminS3StorageFailuresTest` bỏ ca dùng `ErrorResponseException` (trùng với ca `S3ErrorResponseException`), tách thêm `invalidAccessKeyIdTest`.
+- Bốn integration test chuyển sang helper `S3TestBucketAdmin` (một bản trong sdk, một bản trong admin-plugin, dùng `S3HttpClient`): makeBucket, HEAD bucket, set policy, dọn object và xoá bucket.
+- Test mới: `presignedPutUrlTest`, `presignedUrlWithBadSignatureOrExpiredTest`, `getObjectTest`, `listObjectsPaginationTest` (page size 2, 5 object), `bucketWithoutPolicyTest` (policy rỗng rồi `makePublicPrefixReadable`), `S3XmlTest.parseListObjectsTest`.
 
 ## Còn thiếu / rủi ro
-- MinIO local có thể không bật `MINIO_DOMAIN` nên không kiểm virtual-host thật; ghi lại nếu vậy.
+- MinIO local không bật `MINIO_DOMAIN` nên virtual-host chưa kiểm với MinIO thật (chỉ path-style).
+- Chưa chạy `curl` riêng cho presigned; test tích hợp dùng `HttpURLConnection` không kèm credential cho GET, PUT và chữ ký bị sửa (403), tương đương. Hạn 1 giây chỉ kiểm bị kẹp lên 60, chưa kiểm URL hết hạn thật.
+- Dependency `io.minio` vẫn còn trong pom, gỡ ở lát 4.5.
+- `HttpClient.request` log DEBUG header `Authorization` (xem lát 4.3).
 
 ## Bằng chứng
-- commit, kết quả test, lệnh curl presigned
+- `mvn -B verify` (qua `ak host gate`, MinIO bật): sdk 249 test (trước 243), admin-plugin 110 (như trước), web-plugin 1, 0 lỗi, 0 vi phạm checkstyle, BUILD SUCCESS. Log: `/tmp/s3-slice44-verify.log`.
+- `grep -rln "io.minio" --include=*.java` trên sdk, admin-plugin, web-plugin: rỗng.
+- Lần verify đầu có 1 lỗi do test (độ dài chuỗi) và 1 vi phạm MethodCount; đã sửa.

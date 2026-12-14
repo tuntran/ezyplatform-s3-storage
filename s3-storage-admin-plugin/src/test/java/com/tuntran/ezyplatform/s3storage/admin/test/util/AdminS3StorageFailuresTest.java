@@ -4,8 +4,6 @@ import com.tuntran.ezyplatform.s3storage.admin.model.S3StorageFailure;
 import com.tuntran.ezyplatform.s3storage.admin.util.AdminS3StorageFailures;
 import com.tuntran.ezyplatform.s3storage.client.S3ErrorResponseException;
 import com.tuntran.ezyplatform.s3storage.client.S3StorageException;
-import io.minio.errors.ErrorResponseException;
-import io.minio.messages.ErrorResponse;
 import org.testng.annotations.Test;
 
 import java.net.ConnectException;
@@ -17,18 +15,6 @@ import static org.testng.Assert.assertNull;
 public class AdminS3StorageFailuresTest {
 
     @Test
-    public void errorResponseCodesTest() {
-        assertFailure(wrap(errorResponse("SignatureDoesNotMatch")), "invalidCredentials",
-            "SignatureDoesNotMatch");
-        assertFailure(wrap(errorResponse("InvalidAccessKeyId")), "invalidCredentials",
-            "InvalidAccessKeyId");
-        assertFailure(wrap(errorResponse("AccessDenied")), "accessDenied", "AccessDenied");
-        assertFailure(wrap(errorResponse("NoSuchBucket")), "bucketNotFound", "NoSuchBucket");
-        assertFailure(wrap(errorResponse("NotImplemented")), "notSupported", "NotImplemented");
-        assertFailure(wrap(errorResponse("SlowDown")), "s3Error", "SlowDown");
-    }
-
-    @Test
     public void s3ErrorResponseCodesTest() {
         assertFailure(wrap(s3Error("SignatureDoesNotMatch")), "invalidCredentials",
             "SignatureDoesNotMatch");
@@ -36,6 +22,12 @@ public class AdminS3StorageFailuresTest {
         assertFailure(wrap(s3Error("NoSuchBucket")), "bucketNotFound", "NoSuchBucket");
         assertFailure(wrap(s3Error("NotImplemented")), "notSupported", "NotImplemented");
         assertFailure(wrap(s3Error("SlowDown")), "s3Error", "SlowDown");
+    }
+
+    @Test
+    public void invalidAccessKeyIdTest() {
+        assertFailure(wrap(s3Error("InvalidAccessKeyId")), "invalidCredentials",
+            "InvalidAccessKeyId");
     }
 
     @Test
@@ -87,14 +79,6 @@ public class AdminS3StorageFailuresTest {
         assertEquals(failure.getReason(), "failed");
         assertEquals(failure.getDetail(), "IllegalStateException");
         assertEquals(AdminS3StorageFailures.of(null).getReason(), "failed");
-    }
-
-    private static ErrorResponseException errorResponse(String code) {
-        return new ErrorResponseException(
-            new ErrorResponse(code, "message", "ezy-media", null, null, null, null),
-            null,
-            null
-        );
     }
 
     private static S3StorageException wrap(Exception e) {

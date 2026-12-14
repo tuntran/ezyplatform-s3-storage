@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageSettings;
 import com.tuntran.ezyplatform.s3storage.util.S3StorageUrls;
 import com.tvd12.ezyhttp.client.HttpClient;
-import io.minio.MinioClient;
 
 import java.util.concurrent.TimeUnit;
 
@@ -28,28 +27,6 @@ public class S3StorageClientFactory {
 
     public S3StorageClient create(S3StorageSettings settings) {
         validate(settings);
-        MinioClient.Builder builder = MinioClient.builder()
-            .endpoint(settings.getEndpoint().trim())
-            .credentials(settings.getAccessKey().trim(), settings.getSecretKey());
-        if (!isBlank(settings.getRegion())) {
-            builder.region(settings.getRegion().trim());
-        }
-        MinioClient minioClient;
-        try {
-            minioClient = builder.build();
-        } catch (RuntimeException e) {
-            throw new S3StorageException("can not create s3 client: " + e.getMessage(), e);
-        }
-        if (settings.isPathStyle()) {
-            minioClient.disableVirtualStyleEndpoint();
-        } else {
-            minioClient.enableVirtualStyleEndpoint();
-        }
-        minioClient.setTimeout(
-            CONNECT_TIMEOUT_MILLIS,
-            WRITE_TIMEOUT_MILLIS,
-            READ_TIMEOUT_MILLIS
-        );
         S3StorageSettings copy = settings.copy();
         String region = isBlank(copy.getRegion()) ? "" : copy.getRegion().trim();
         S3HttpClient httpClient = new S3HttpClient(
@@ -63,7 +40,7 @@ public class S3StorageClientFactory {
             (int) CONNECT_TIMEOUT_MILLIS,
             (int) READ_TIMEOUT_MILLIS
         );
-        return new S3StorageClient(httpClient, minioClient, copy, objectMapper);
+        return new S3StorageClient(httpClient, copy, objectMapper);
     }
 
     public static void validate(S3StorageSettings settings) {

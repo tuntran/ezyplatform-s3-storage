@@ -1,0 +1,91 @@
+package com.tuntran.ezyplatform.s3storage.client;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.UUID;
+
+import static com.tuntran.ezyplatform.s3storage.client.S3StorageClient.ANONYMOUS_READ_TIMEOUT_MILLIS;
+import static com.tuntran.ezyplatform.s3storage.client.S3StorageClient.HEADER_CACHE_CONTROL;
+import static com.tuntran.ezyplatform.s3storage.client.S3StorageClient.HEADER_CONTENT_TYPE;
+import static com.tuntran.ezyplatform.s3storage.client.S3StorageClient.MAX_PROBE_BODY_LENGTH;
+import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.PROBE_OBJECT_NAME_PREFIX;
+import static com.tvd12.ezyfox.io.EzyStrings.isBlank;
+
+final class S3ClientUtils {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(S3ClientUtils.class);
+
+    private S3ClientUtils() {}
+
+    static byte[] anonymousGet(String url) {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(url).openConnection();
+            connection.setRequestMethod("GET");
+            connection.setConnectTimeout(ANONYMOUS_READ_TIMEOUT_MILLIS);
+            connection.setReadTimeout(ANONYMOUS_READ_TIMEOUT_MILLIS);
+            connection.setUseCaches(false);
+            if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
+                return null;
+            }
+            try (InputStream inputStream = connection.getInputStream()) {
+                return readAtMost(inputStream);
+            }
+        } catch (IOException e) {
+            LOGGER.info("anonymous get: {} error: {}", url, e.getMessage());
+            return null;
+        } finally {
+            if (connection != null) {
+                connection.disconnect();
+            }
+        }
+    }
+
+    static byte[] readAtMost(InputStream inputStream) throws IOException {
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+        byte[] buffer = new byte[256];
+        int read;
+        while ((read = inputStream.read(buffer)) != -1) {
+            outputStream.write(buffer, 0, read);
+            if (outputStream.size() > MAX_PROBE_BODY_LENGTH) {
+                break;
+            }
+        }
+        return outputStream.toByteArray();
+    }
+
+    static S3Request withHeaders(
+        S3Request request,
+        String contentType,
+        String cacheControl
+    ) {
+        if (!isBlank(contentType)) {
+            request.header(HEADER_CONTENT_TYPE, contentType);
+        }
+        if (!isBlank(cacheControl)) {
+            request.header(HEADER_CACHE_CONTROL, cacheControl);
+        }
+        return request;
+    }
+
+    static String unquote(String etag) {
+        if (etag == null) {
+            return null;
+        }
+        String answer = etag.trim();
+        if (answer.length() >= 2 && answer.startsWith("\"") && answer.endsWith("\"")) {
+            return answer.substring(1, answer.length() - 1);
+        }
+        return answer;
+    }
+
+    static String newProbeName() {
+        return PROBE_OBJECT_NAME_PREFIX + UUID.randomUUID() + ".txt";
+    }
+}

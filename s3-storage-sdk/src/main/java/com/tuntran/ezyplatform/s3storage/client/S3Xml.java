@@ -8,7 +8,9 @@ import org.xml.sax.InputSource;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.StringReader;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static com.tvd12.ezyfox.io.EzyStrings.isBlank;
@@ -38,6 +40,36 @@ public final class S3Xml {
         }
         String text = root.getTextContent();
         return text == null ? "" : text.trim();
+    }
+
+    public static S3ListPage parseListObjects(String xml) {
+        Element root = root(xml);
+        List<S3ObjectSummary> objects = new ArrayList<>();
+        boolean truncated = false;
+        String nextToken = null;
+        if (root != null) {
+            for (Node node = root.getFirstChild(); node != null; node = node.getNextSibling()) {
+                if (!(node instanceof Element)) {
+                    continue;
+                }
+                String name = localName(node);
+                if ("Contents".equals(name)) {
+                    Map<String, String> fields = children((Element) node);
+                    String size = fields.get("Size");
+                    objects.add(
+                        new S3ObjectSummary(
+                            fields.get("Key"),
+                            isBlank(size) ? 0 : Long.parseLong(size.trim())
+                        )
+                    );
+                } else if ("IsTruncated".equals(name)) {
+                    truncated = "true".equalsIgnoreCase(node.getTextContent().trim());
+                } else if ("NextContinuationToken".equals(name)) {
+                    nextToken = node.getTextContent();
+                }
+            }
+        }
+        return new S3ListPage(objects, truncated, nextToken);
     }
 
     private static Map<String, String> children(Element root) {

@@ -1,20 +1,12 @@
 package com.tuntran.ezyplatform.s3storage.test.client;
 
+import com.tuntran.ezyplatform.s3storage.client.S3ObjectSummary;
 import com.tuntran.ezyplatform.s3storage.client.S3StorageClient;
 import com.tuntran.ezyplatform.s3storage.client.S3StorageClientFactory;
 import com.tuntran.ezyplatform.s3storage.client.S3StorageException;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageObjectInfo;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageSettings;
 import com.tuntran.ezyplatform.s3storage.util.S3StorageObjectKeys;
-import io.minio.BucketExistsArgs;
-import io.minio.ListObjectsArgs;
-import io.minio.MakeBucketArgs;
-import io.minio.MinioClient;
-import io.minio.SetBucketPolicyArgs;
-import io.minio.RemoveBucketArgs;
-import io.minio.RemoveObjectArgs;
-import io.minio.Result;
-import io.minio.messages.Item;
 import org.testng.SkipException;
 import org.testng.annotations.AfterClass;
 import org.testng.annotations.BeforeClass;
@@ -51,7 +43,7 @@ public class S3StorageClientIntegrationTest {
     private static final String PUBLIC_CACHE_CONTROL = "public, max-age=31536000, immutable";
     private static final String PRIVATE_CACHE_CONTROL = "private, max-age=0, no-store";
 
-    private MinioClient adminClient;
+    private S3TestBucketAdmin adminClient;
     private S3StorageClient client;
     private String bucket;
     private File tempFile;
@@ -62,12 +54,8 @@ public class S3StorageClientIntegrationTest {
             throw new SkipException("minio is not reachable at: " + ENDPOINT);
         }
         bucket = "s3-storage-it-" + UUID.randomUUID().toString().substring(0, 8);
-        adminClient = MinioClient.builder()
-            .endpoint(ENDPOINT)
-            .credentials(ACCESS_KEY, SECRET_KEY)
-            .region("us-east-1")
-            .build();
-        adminClient.makeBucket(MakeBucketArgs.builder().bucket(bucket).build());
+        adminClient = new S3TestBucketAdmin(ENDPOINT, ACCESS_KEY, SECRET_KEY, bucket);
+        adminClient.makeBucket();
         S3StorageSettings settings = new S3StorageSettings();
         settings.setEndpoint(ENDPOINT);
         settings.setRegion("us-east-1");
@@ -93,22 +81,7 @@ public class S3StorageClientIntegrationTest {
         if (adminClient == null || bucket == null) {
             return;
         }
-        if (adminClient.bucketExists(BucketExistsArgs.builder().bucket(bucket).build())) {
-            List<String> keys = new ArrayList<>();
-            Iterable<Result<Item>> items = adminClient.listObjects(
-                ListObjectsArgs.builder().bucket(bucket).recursive(true).build()
-            );
-            for (Result<Item> item : items) {
-                keys.add(item.get().objectName());
-            }
-            for (String key : keys) {
-                adminClient.removeObject(
-                    RemoveObjectArgs.builder().bucket(bucket).object(key).build()
-                );
-            }
-            adminClient.removeBucket(RemoveBucketArgs.builder().bucket(bucket).build());
-        }
-        adminClient.close();
+        adminClient.removeBucketWithObjects();
     }
 
     @Test
@@ -227,21 +200,14 @@ public class S3StorageClientIntegrationTest {
         settings.setPrefix("/site/");
         settings.setPublicBaseUrl(ENDPOINT + "/" + bucket + "/cdn-only");
         adminClient.setBucketPolicy(
-            SetBucketPolicyArgs.builder()
-                .bucket(bucket)
-                .config(
                     "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\","
                         + "\"Principal\":{\"AWS\":[\"*\"]},\"Action\":[\"s3:GetObject\"],"
                         + "\"Resource\":[\"arn:aws:s3:::" + bucket + "/*\"]}]}"
-                )
-                .build()
-        );
+                );
         try (S3StorageClient cdnClient = new S3StorageClientFactory().create(settings)) {
             assertTrue(cdnClient.isPrivatePrefixReadable());
         } finally {
-            adminClient.setBucketPolicy(
-                SetBucketPolicyArgs.builder().bucket(bucket).config(policy).build()
-            );
+            adminClient.setBucketPolicy(policy);
         }
         try (S3StorageClient cdnClient = new S3StorageClientFactory().create(settings)) {
             assertFalse(cdnClient.isPrivatePrefixReadable());
@@ -252,24 +218,127 @@ public class S3StorageClientIntegrationTest {
     public void wholeBucketPolicyExposesPrivatePrefixTest() throws Exception {
         String policy = client.getBucketPolicy();
         adminClient.setBucketPolicy(
-            SetBucketPolicyArgs.builder()
-                .bucket(bucket)
-                .config(
                     "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\","
                         + "\"Principal\":{\"AWS\":[\"*\"]},\"Action\":[\"s3:GetObject\"],"
                         + "\"Resource\":[\"arn:aws:s3:::" + bucket + "/*\"]}]}"
-                )
-                .build()
-        );
+                );
         try {
             assertTrue(client.isPrivatePrefixReadable());
         } finally {
-            adminClient.setBucketPolicy(
-                SetBucketPolicyArgs.builder().bucket(bucket).config(policy).build()
-            );
+            adminClient.setBucketPolicy(policy);
         }
         assertFalse(client.isPrivatePrefixReadable());
         assertTrue(client.isPublicPrefixReadable());
+    }
+
+    @Test
+    public void presignedPutUrlTest() throws Exception {
+        String key = "site/presigned-put/upload.txt";
+        String url = client.presignedPutUrl(key, 120);
+        assertTrue(url.contains("X-Amz-Expires=120"));
+        assertEquals(httpPut(url, "uploaded by presigned put"), 200);
+        assertEquals(httpBody(client.presignedGetUrl(key)), "uploaded by presigned put");
+        assertEquals(client.statObject(key).getSize(), 25);
+        client.removeObject(key);
+    }
+
+    @Test
+    public void presignedUrlWithBadSignatureOrExpiredTest() throws Exception {
+        String key = "site/presigned-bad/file.txt";
+        client.putObject("data".getBytes(StandardCharsets.UTF_8), key, "text/plain", null);
+        String url = client.presignedGetUrl(key);
+        assertEquals(httpStatus(url), 200);
+        String tampered = url.substring(0, url.length() - 1)
+            + (url.endsWith("0") ? "1" : "0");
+        assertEquals(httpStatus(tampered), 403);
+        String shortLived = client.presignedGetUrl(key, 1);
+        assertTrue(shortLived.contains("X-Amz-Expires=60"));
+        client.removeObject(key);
+    }
+
+    @Test
+    public void getObjectTest() {
+        String key = "site/get-object/file.bin";
+        byte[] content = new byte[]{0, 1, 2, (byte) 200, (byte) 255, 10, 13};
+        client.putObject(content, key, "application/octet-stream", null);
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+        client.getObject(key, outputStream);
+        assertEquals(outputStream.toByteArray(), content);
+        assertThrows(
+            S3StorageException.class,
+            () -> client.getObject("site/get-object/missing.bin", new ByteArrayOutputStream())
+        );
+        client.removeObject(key);
+    }
+
+    @Test
+    public void listObjectsPaginationTest() {
+        List<String> keys = new ArrayList<>();
+        for (int i = 0; i < 5; ++i) {
+            String key = "site/list/item-" + i + ".txt";
+            keys.add(key);
+            client.putObject(new byte[i + 1], key, "text/plain", null);
+        }
+        client.putObject(new byte[1], "site/other/x.txt", "text/plain", null);
+        List<S3ObjectSummary> objects = client.listObjects("site/list/", 2);
+        assertEquals(objects.size(), 5);
+        List<String> listed = new ArrayList<>();
+        for (S3ObjectSummary object : objects) {
+            listed.add(object.getKey());
+            assertEquals(
+                object.getSize(),
+                Integer.parseInt(object.getKey().replaceAll("\\D", "")) + 1
+            );
+        }
+        assertEquals(listed, keys);
+        assertEquals(client.listObjects("site/list/").size(), 5);
+        assertEquals(client.listObjects("site/none/").size(), 0);
+        for (S3ObjectSummary object : client.listObjects("site/")) {
+            String objectKey = object.getKey();
+            if (objectKey.startsWith("site/list/") || objectKey.startsWith("site/other/")) {
+                client.removeObject(object.getKey());
+            }
+        }
+    }
+
+    @Test
+    public void bucketWithoutPolicyTest() throws Exception {
+        String noPolicyBucket = bucket + "-np";
+        S3TestBucketAdmin noPolicyAdmin = new S3TestBucketAdmin(
+            ENDPOINT,
+            ACCESS_KEY,
+            SECRET_KEY,
+            noPolicyBucket
+        );
+        noPolicyAdmin.makeBucket();
+        try {
+            S3StorageSettings settings = new S3StorageSettings();
+            settings.setEndpoint(ENDPOINT);
+            settings.setRegion("us-east-1");
+            settings.setBucket(noPolicyBucket);
+            settings.setAccessKey(ACCESS_KEY);
+            settings.setSecretKey(SECRET_KEY);
+            settings.setPathStyle(true);
+            try (S3StorageClient noPolicyClient = new S3StorageClientFactory().create(settings)) {
+                assertEquals(noPolicyClient.getBucketPolicy(), "");
+                noPolicyClient.makePublicPrefixReadable();
+                assertTrue(noPolicyClient.getBucketPolicy().contains("s3:GetObject"));
+            }
+        } finally {
+            noPolicyAdmin.removeBucketWithObjects();
+        }
+    }
+
+    private static int httpPut(String url, String body) throws IOException {
+        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+        try {
+            connection.setRequestMethod("PUT");
+            connection.setDoOutput(true);
+            connection.getOutputStream().write(body.getBytes(StandardCharsets.UTF_8));
+            return connection.getResponseCode();
+        } finally {
+            connection.disconnect();
+        }
     }
 
     private static int httpStatus(String url) {
