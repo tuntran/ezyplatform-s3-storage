@@ -51,6 +51,22 @@ The **Use S3 Storage for media** switch at the top of the page decides where new
 - When off, the plugin restores the storage that was active before, or the local disk when there was none. New uploads go to the disk again, and media that exist only on S3 are not served (404) until you turn it on again.
 - The platform picks up the change within about 15 seconds, so right after switching some requests may still use the previous storage.
 
-Media that existed before you turned it on keep being served from the `upload/` folder as before. To move them to S3, click **Migrate local files to S3** in the **Migrate local files** card: it runs in the background, can be stopped and run again at any time, skips media already on S3 and never deletes local files. Turn S3 Storage on before migrating so files uploaded during the migration also go to S3.
+Media that existed before you turned it on are not on S3 yet but keep being served from the `upload/` folder as before, including their `original_*` and `replaced_*` files. Turning the plugin on breaks nothing, and you can move them to S3 when convenient.
+
+# Migrate local files to S3
+
+The **Migrate local files** card has a **Migrate local files to S3** button that copies existing media to S3 in the background.
+
+1. Turn S3 Storage on first, so files uploaded during the migration also go to S3. The page warns you when it is off.
+2. Click **Migrate local files to S3** and confirm.
+3. Watch the progress: processed out of total, migrated, skipped, missing local file, failed, and recent errors. You can leave the page, the migration keeps running in the admin server.
+
+The migration:
+
+- Goes through every media (all statuses) and uploads the main file plus its remaining local `original_*` and `replaced_*` files, with the same path layout and public/private choice as new uploads.
+- Skips media already on S3 and link media added from a URL. It reports **Missing local file** when the file is not in `upload/`.
+- Never deletes or changes local files. Migrated media keep their local copy as it was at migration time.
+- Can be stopped with **Stop** and run again at any time; each run skips what is already on S3. If the admin server restarts during a run, the page shows that the previous run was interrupted and you start it again to continue.
+- Needs complete settings and a passing connection test to start, and only one migration runs at a time.
 
 Uploading from the public website also needs two things outside this plugin: a theme or plugin that exposes the web upload API (for example the media upload of the account plugin), and the line `resources.upload.enable=true` in `web/settings/config.properties` of your EzyPlatform install. Without it, uploads are rejected with `{"fileUpload":"disabled"}`.

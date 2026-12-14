@@ -6,6 +6,8 @@ Tài liệu này nêu các giới hạn của plugin và cách xử lý những 
 - Hạn mức tải lên, hạn mức lưu trữ và tự động giảm dung lượng ảnh của nền tảng vẫn áp dụng như bình thường.
 - Plugin không tạo bucket, không quản lý vòng đời hay CORS của bucket, và không xoá bộ nhớ đệm CDN.
 - Chỉ MinIO đã được thử nghiệm. Amazon S3, Wasabi và Cloudflare R2 chưa được thử với plugin, nên hãy kiểm tra bằng **Kiểm tra kết nối** và thử tải một tệp trước khi dùng thật.
+- Object cũ đang chờ xoá nhớ bucket nơi chúng được tạo. Sau khi bạn đổi bucket hoặc endpoint, chúng không bị xoá khỏi bucket mới mà bị bỏ qua lặng lẽ (không tính số lần thử, không ghi lỗi): hãy xoá chúng khỏi bucket cũ bằng tay. Viết endpoint khác đi (thêm dấu `/` cuối, chữ hoa, cổng mặc định) không tính là đổi bucket.
+- Một media đang lưu dưới tiền tố cũ vẫn mở được bằng link ký. Lần tới media đó được cập nhật, xoá hoặc thử lại, các tệp của nó được chuyển vào tiền tố hiện tại. Media hạn chế mà tệp chưa chuyển ra được khỏi tiền tố cũ thì không được phục vụ (404).
 - Đổi bucket, endpoint hoặc tiền tố sau khi đã có media trên S3 làm media cũ không mở được cho tới khi bạn sao chép object sang nơi mới (riêng đổi tiền tố, media cũ vẫn mở được bằng link ký và được chuyển dần vào tiền tố mới khi cập nhật, xoá hoặc thử lại).
 
 # Lỗi khi kiểm tra kết nối

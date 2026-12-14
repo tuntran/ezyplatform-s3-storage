@@ -2,7 +2,7 @@
   "id": 0,
   "type": "PROJECT_DOCUMENT",
   "status": "DRAFT",
-  "priority": 10,
+  "priority": 1,
   "slug": "",
   "titles": {
     "default": "Bắt đầu nhanh với S3 Storage",

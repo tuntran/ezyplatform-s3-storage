@@ -51,6 +51,22 @@ Công tắc **Dùng S3 Storage cho media** ở đầu trang quyết định nơi
 - Khi tắt, plugin khôi phục nơi lưu đã dùng trước khi bật, hoặc ổ đĩa local nếu trước đó không có. Tệp tải lên mới lại vào ổ đĩa, còn tệp chỉ có trên S3 sẽ không mở được (lỗi 404) cho tới khi bạn bật lại.
 - Nền tảng nhận thay đổi trong khoảng 15 giây, nên ngay sau khi bật hoặc tắt một số yêu cầu có thể còn dùng nơi lưu cũ.
 
-Media đã có trước khi bật vẫn mở bình thường từ thư mục `upload/` như trước. Muốn chuyển chúng lên S3, bấm **Chuyển tệp local lên S3** ở thẻ **Chuyển tệp local**: việc chạy nền, có thể dừng và chạy lại bất cứ lúc nào, bỏ qua media đã có trên S3 và không bao giờ xoá tệp local. Nên bật S3 Storage trước khi chuyển để tệp tải lên trong lúc chuyển cũng vào S3.
+Media đã có trước khi bật chưa có trên S3 nhưng vẫn mở bình thường từ thư mục `upload/` như trước, kể cả các tệp `original_*` và `replaced_*` của chúng. Bật plugin không làm hỏng gì, bạn chuyển chúng lên S3 khi tiện.
+
+# Chuyển tệp local lên S3
+
+Thẻ **Chuyển tệp local** có nút **Chuyển tệp local lên S3**, chuyển media hiện có lên S3 ở chế độ chạy nền.
+
+1. Bật S3 Storage trước, để tệp tải lên trong lúc chuyển cũng vào S3. Trang cảnh báo bạn khi chưa bật.
+2. Bấm **Chuyển tệp local lên S3** và xác nhận.
+3. Theo dõi tiến độ: đã xử lý trên tổng số, đã chuyển, bỏ qua, thiếu tệp local, lỗi và các lỗi gần đây. Bạn có thể rời trang, việc vẫn chạy trong máy chủ admin.
+
+Quá trình này:
+
+- Đi qua mọi media (mọi trạng thái), tải lên tệp chính cùng các tệp `original_*` và `replaced_*` còn lại ở local, với cách đặt đường dẫn và chế độ công khai/riêng tư giống tệp tải lên mới.
+- Bỏ qua media đã có trên S3 và media dạng liên kết thêm từ URL. Báo **Thiếu tệp local** khi tệp không có trong `upload/`.
+- Không bao giờ xoá hay sửa tệp local. Media đã chuyển giữ bản local như lúc chuyển.
+- Có thể **Dừng** và chạy lại bất cứ lúc nào, mỗi lần chạy bỏ qua những gì đã có trên S3. Nếu máy chủ admin khởi động lại giữa chừng, trang báo lần chạy trước bị gián đoạn, bạn chạy lại để tiếp tục.
+- Cần cài đặt đủ và kết nối thành công mới bắt đầu được, và chỉ một lần chuyển chạy tại một thời điểm.
 
 Tải tệp từ trang web công khai còn cần hai điều ngoài plugin này: một theme hoặc plugin cung cấp API tải lên ở web (ví dụ tính năng tải media của plugin tài khoản), và dòng `resources.upload.enable=true` trong `web/settings/config.properties` của EzyPlatform. Thiếu dòng này, việc tải lên bị từ chối với `{"fileUpload":"disabled"}`.

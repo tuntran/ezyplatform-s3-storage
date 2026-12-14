@@ -37,11 +37,14 @@ Viết tài liệu người dùng (vi và en), tài liệu kỹ thuật nếu c�
 - Nội dung đối chiếu với code 1.0.1 (`S3Endpoint`: path-style bị ép khi https và tên bucket có dấu chấm, endpoint s3.amazonaws.com đổi theo region; `setMultipart(false)`) và nhãn giao diện trong `messages*.properties`. Ảnh dùng lại ảnh thật đã chụp ở `docs/screenshots` (dưới 800 KB).
 - Không viết tài liệu kỹ thuật mới: bài kiến trúc `s3-storage-architecture` đã có trên chợ do CI đồng bộ.
 
+- Chủ nhân chốt gộp: `market-sync.py` nay đồng bộ 4 bài mới từ `marketplace/<thư mục>/` (khớp theo tiêu đề, vì slug do chợ sinh), đặt priority 1 đến 4 (bài kiến trúc 5), trỏ link tới `docs/user-guide.*.md` trong bài kiến trúc sang bài đầu tiên, và chuyển hai bài cũ `huong-dan-su-dung-s3-storage`, `s3-storage-user-guide` sang `ARCHIVED` bằng PUT (không xoá). Chưa kiểm bài ARCHIVED có thật sự ẩn khỏi tab Tài liệu công khai vì chưa chạy thật. Phần còn giá trị của hai bài cũ (chuyển tệp local chi tiết, object cũ khi đổi bucket, đổi tiền tố, đọc dự phòng) đã đưa vào 4 bài mới. Hai file `docs/user-guide.*.md` vẫn ở repo cho GitHub và README.
+- `--dry-run` với token thật chỉ đọc: báo tạo 4 bài, cập nhật bài kiến trúc (link và priority), lưu trữ 2 bài cũ.
+
 ## Còn thiếu / rủi ro
+- Khi PR này merge vào main, market-sync chạy thật và sẽ TẠO 4 bài ở trạng thái PUBLISHED (không phải nháp) và LƯU TRỮ 2 bài cũ. Nếu chủ nhân muốn bài mới ở dạng nháp trước, đừng merge cho tới khi 1.0.1 lên chợ và chủ nhân sẵn sàng, hoặc đổi `DOC_STATUS`. Không cần bước tay nào khác để gỡ hai bài cũ; chỉ cần kiểm lại trên chợ sau lần chạy đầu rằng bài ARCHIVED không còn hiện ở tab Tài liệu.
 - CHƯA đăng nháp lên chợ: run đăng chợ 1.0.1 (49197312933) fail ở bước upload (HTTP 400 fileName invalid), điều phối dặn không đăng cho tới khi 1.0.1 upload thành công. Sau đó: `node ezydocs.js push <thư mục> --dry-run` rồi `push --draft` cho 4 thư mục.
 - `ezydocs init` sẽ ghi đè `marketplace/project.json` (CI market-sync cũng đọc file này với định dạng khác): khi đăng, chạy ezydocs từ một thư mục tạm có `marketplace/project.json` riêng (baseUrl, projectId, projectName) và liên kết các thư mục tài liệu vào, không đụng file của repo.
 - Mô tả, mô tả ngắn, tag của dự án đã do CI market-sync quản lý (`description*.html`, `project.json`); `project-push` của skill không có chế độ nháp (đổi ngay) nên không dùng. Video chưa có sẵn nên không thêm.
-- Các bài `huong-dan-su-dung-s3-storage` và `s3-storage-user-guide` do CI đồng bộ từ `docs/` đã PUBLISHED và có nội dung chồng lấn; bốn bài mới dùng slug khác nên CI không ghi đè. Chủ nhân cần quyết định giữ cả hai bộ hay gộp.
 - Ảnh trong bài tiếng Anh cho thẻ Truy cập công khai, hộp thoại và kiểm tra kết nối là giao diện tiếng Việt (chưa có ảnh en), đã ghi chú dưới ảnh.
 
 ## Bằng chứng

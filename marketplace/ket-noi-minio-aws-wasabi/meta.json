@@ -2,7 +2,7 @@
   "id": 0,
   "type": "PROJECT_DOCUMENT",
   "status": "DRAFT",
-  "priority": 11,
+  "priority": 2,
   "slug": "",
   "titles": {
     "default": "Kết nối MinIO, AWS S3 và Wasabi",

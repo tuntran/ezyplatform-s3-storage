@@ -6,6 +6,8 @@ This guide lists the limits of the plugin and how to fix the problems you are mo
 - The platform's upload limit, storage limit and automatic image reduction still apply as usual.
 - The plugin does not create buckets, manage bucket lifecycle or CORS, or purge CDN caches.
 - Only MinIO has been tested. Amazon S3, Wasabi and Cloudflare R2 have not been tried with the plugin, so confirm with **Test connection** and upload a file before relying on them.
+- Old objects waiting for deletion remember the bucket they were created in. After you change the bucket or endpoint they are not deleted from the new bucket and are skipped quietly (no retry count, no error log): delete them from the old bucket by hand. Writing the endpoint differently (trailing slash, upper case, default port) does not count as another bucket.
+- A media stored under an old prefix keeps working through signed links. The next time it is updated, deleted or retried, its files move into the current prefix. A restricted media whose files cannot be moved out of the old prefix is not served at all (404).
 - Changing the bucket, endpoint or prefix after media is already on S3 makes the old media unreachable until you copy the objects to the new location (for a prefix change only, old media keep working through signed links and move into the new prefix when they are updated, deleted or retried).
 
 # Errors when testing the connection

@@ -118,9 +118,12 @@ diff only), and at the end of every publish run. It uses the same secret and
 runs [market-sync.py](.github/scripts/market-sync.py), which only changes what
 differs, so running it again reports no changes:
 
-- the three docs articles (`docs/user-guide.vi.md`, `docs/user-guide.en.md`,
-  `docs/architecture.md`), matched by slug; images are uploaded once, links
-  between the articles point to the market and other relative links to GitHub;
+- the four user guides in `marketplace/<folder>/` (`content.md` Vietnamese as the
+  default, `content.en.md` English, titles in `meta.json`, matched by title) and the
+  technical article `docs/architecture.md` (matched by slug); images are uploaded
+  once, and other relative links point to GitHub. The two older articles that came
+  from `docs/user-guide.*.md` are set to `ARCHIVED` on the market (the files stay
+  in `docs/` for GitHub readers but are no longer synced);
 - the description (`marketplace/description.html`) and the other fields of
   `marketplace/project.json`;
 - the icon and banner (only when the files change) and the gallery (up to 12
@@ -204,9 +207,12 @@ cuối mỗi lần phát hành. Nó dùng cùng secret và chạy
 [market-sync.py](.github/scripts/market-sync.py), chỉ sửa chỗ khác nhau nên chạy
 lại sẽ báo không có thay đổi:
 
-- ba bài tài liệu (`docs/user-guide.vi.md`, `docs/user-guide.en.md`,
-  `docs/architecture.md`), khớp theo slug; ảnh chỉ upload một lần, link giữa các
-  bài trỏ về chợ còn link tương đối khác trỏ về GitHub;
+- bốn bài hướng dẫn trong `marketplace/<thư mục>/` (`content.md` tiếng Việt là bản
+  mặc định, `content.en.md` tiếng Anh, tiêu đề trong `meta.json`, khớp theo tiêu đề)
+  và bài kỹ thuật `docs/architecture.md` (khớp theo slug); ảnh chỉ upload một lần,
+  link tương đối khác trỏ về GitHub. Hai bài cũ từng đồng bộ từ
+  `docs/user-guide.*.md` được chuyển sang `ARCHIVED` trên chợ (hai file vẫn nằm
+  trong `docs/` cho người đọc trên GitHub nhưng không còn được đồng bộ);
 - mô tả (`marketplace/description.html`) và các trường còn lại của
   `marketplace/project.json`;
 - icon và banner (chỉ khi file đổi) và gallery (tối đa 12 ảnh từ
