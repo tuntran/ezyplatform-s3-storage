@@ -32,8 +32,10 @@
 - Object công khai cache một năm (`immutable`) vì key đổi ở mỗi lần thay thế hay
   chuyển; lệnh 302 công khai dùng `public, no-cache` để luôn trỏ tới key mới;
   link ký dùng `private, no-store`.
-- Thư viện S3 là `io.minio:minio` 8.5.17 (chạy được trên Java 8); jar có sẵn
-  trong nền tảng không được đóng gói kèm.
+- Client S3 tự viết trên `com.tvd12:ezyhttp-client` (scope `provided`, nền tảng
+  có sẵn): `S3HttpClient` ký SigV4, `S3StorageClient` là API cho phần còn lại,
+  `S3Xml` đọc XML. Không dùng AWS SDK hay MinIO SDK nên plugin không đóng gói
+  thư viện S3. Giới hạn: không multipart, object tối đa 5 GiB.
 - Kiểm thử: unit test, test tích hợp với MinIO thật (docker compose cổng 9100),
   và `scripts/e2e-verify.sh` chạy trên một bản EzyPlatform thử nghiệm.
 
@@ -376,14 +378,12 @@ them.
 
 ## Bundling
 
-- S3 client: `io.minio:minio`, version pinned by `minio.version` in the root
-  `pom.xml` (8.5.17, Java 8 compatible). AWS SDK v2 was the fallback option and
-  was not needed.
-- Excluded from minio's dependencies in `s3-storage-sdk/pom.xml`: Jackson (the
-  platform provides it), Bouncy Castle (not referenced by minio), commons-lang3,
-  commons-codec, and annotation-only jars. `snappy-java` and `commons-compress`
-  must stay: the JVM verifier loads them when the minio client class links, and
-  removing them breaks client creation.
+- S3 client: written in this project on `com.tvd12:ezyhttp-client`
+  (`provided`, version `ezy.http.version` from the parent pom, shipped with the
+  platform). `S3HttpClient` signs requests with SigV4, `S3StorageClient` exposes
+  the operations the plugin needs, `S3Xml` parses responses. No AWS SDK, no
+  MinIO SDK, so the plugin `lib/` holds only the plugin jar.
+- Limits: no multipart upload; one object is at most 5 GiB (single PUT).
 - Platform jars are excluded from the plugin `lib/` by each module's
   `assembly.xml` (`org.youngmonkeys`, `com.tvd12`, Jackson, commons-io, SLF4J,
   Logback). Platform core jars (`ezyplatform-common`, `ezyplatform-admin`,

@@ -2,7 +2,7 @@
 kind: slice
 id: s3-storage.p04.s05
 title: Gỡ MinIO SDK khỏi build, đo bundle, e2e MinIO 64/64, bản 1.0.1
-status: todo                # todo | doing | review | done | blocked | dropped
+status: done                # todo | doing | review | done | blocked | dropped
 depends_on: [s3-storage.p04.s04]   # phải xong trước
 related: []      # liên quan, không chặn
 tags: [s3, build, release]
@@ -13,7 +13,7 @@ rework_cause: []            # mỗi lần rework một giá trị: context | spe
 escalations: []             # các lần nâng model, vd [sonnet>opus]
 tasks: []                   # task id Orca của các worker đã làm lát này
 owner: worker             # worker | bot:<tên> | chủ nhân
-updated: 2026-12-11
+updated: 2026-12-14
 ---
 
 ## Tóm tắt
@@ -38,14 +38,14 @@ Gỡ `io.minio:minio` khỏi pom, khai `ezyhttp-client` scope `provided`, nâng 
 - `flow/s3-storage/bang-chung/` (file bằng chứng e2e mới), file lát này.
 
 ## Done means
-- [ ] Không còn `minio` trong pom (`grep -n minio pom.xml s3-storage-*/pom.xml` rỗng); `ezyhttp-client` khai `provided`; `mvn dependency:tree -pl s3-storage-sdk` không có okhttp, okio, kotlin, guava, minio.
-- [ ] Phiên bản 1.0.1 ở pom và `module.properties`.
-- [ ] `mvn -B verify` (cả ba module) xanh với MinIO chạy, 0 vi phạm checkstyle; ghi số test.
-- [ ] Bundle `marketplace/s3-storage-1.0.1.zip`: ghi số byte, sha256, số mục, danh sách file; so với 19 518 102 byte của 1.0.0; không có jar nền tảng, không có `ezyhttp-*.jar`, không class test, không bí mật (quét như lát 2.3); class major 52.
-- [ ] E2E MinIO 64/64 PASS trên bản test với bundle 1.0.1; bằng chứng lưu trong `flow/s3-storage/bang-chung/`.
-- [ ] Tài liệu không còn mô tả MinIO SDK là client.
-- [ ] Đã tắt EzyPlatform test và MinIO nếu mình bật; xoá `local.properties` tạm.
-- [ ] File lát ghi Đã làm, Còn thiếu, Bằng chứng; `flowboard check flow` sạch; commit lên nhánh `tuntran/s3-drop-aws-sdk` (chưa push, chưa mở PR).
+- [x] Không còn `minio` trong pom (`grep -n minio pom.xml s3-storage-*/pom.xml` rỗng); `ezyhttp-client` khai `provided`; `mvn dependency:tree -pl s3-storage-sdk` không có okhttp, okio, kotlin, guava, minio.
+- [x] Phiên bản 1.0.1 ở pom và `module.properties`.
+- [x] `mvn -B verify` (cả ba module) xanh với MinIO chạy, 0 vi phạm checkstyle; ghi số test.
+- [x] Bundle `marketplace/s3-storage-1.0.1.zip`: ghi số byte, sha256, số mục, danh sách file; so với 19 518 102 byte của 1.0.0; không có jar nền tảng, không có `ezyhttp-*.jar`, không class test, không bí mật (quét như lát 2.3); class major 52.
+- [x] E2E MinIO 64/64 PASS trên bản test với bundle 1.0.1; bằng chứng lưu trong `flow/s3-storage/bang-chung/`.
+- [x] Tài liệu không còn mô tả MinIO SDK là client.
+- [x] Đã tắt EzyPlatform test và MinIO nếu mình bật; xoá `local.properties` tạm.
+- [x] File lát ghi Đã làm, Còn thiếu, Bằng chứng; `flowboard check flow` sạch; commit lên nhánh `tuntran/s3-drop-aws-sdk` (chưa push, chưa mở PR).
 
 ## Lệnh kiểm tra
 - `grep -n minio pom.xml s3-storage-*/pom.xml`.
@@ -55,10 +55,20 @@ Gỡ `io.minio:minio` khỏi pom, khai `ezyhttp-client` scope `provided`, nâng 
 - `flowboard check flow`.
 
 ## Đã làm
-- Chưa.
+- Gỡ `io.minio:minio` (cùng 9 exclusion) và property `minio.version`; khai `com.tvd12:ezyhttp-client:${ezy.http.version}` scope `provided` trong `s3-storage-sdk/pom.xml`. Nâng 1.0.0 lên 1.0.1 ở 4 pom và 2 `module.properties`.
+- `docs/architecture.md` (vi và en) mô tả client tự ký trên ezyhttp, giới hạn không multipart, tối đa 5 GiB; `docs/user-guide.en.md` và `.vi.md` thêm mục giới hạn dung lượng. README chỉ nhắc MinIO như dịch vụ thử, không sửa.
+- Build bundle theo quy trình slice-01 (`local.properties` tạm đã xoá), chép sang `marketplace/s3-storage-1.0.1.zip`; thêm `notes-1.0.1.txt`, sửa `PUBLISHING.txt`. Giữ `s3-storage-1.0.0.zip` và `notes-1.0.0.txt` làm lịch sử bản đã đăng (workflow CI build từ nguồn, không dùng file zip này).
+- Export lên bản test, chạy e2e, kiểm virtual-host và curl presigned bằng MinIO thứ hai `MINIO_DOMAIN=localhost` (cổng 9110, đã dừng), rồi tắt nền tảng test, MinIO compose và container tạm.
 
 ## Còn thiếu / rủi ro
-- Plugin 1.0.0 đã cài có jar MinIO trong `lib/`; khi nâng lên 1.0.1 cần chắc thư mục `lib/` cũ được thay hết (kiểm sau khi export lên bản test: không còn `minio-*.jar`).
+- Chưa kiểm với AWS S3, R2, Wasabi thật (ngoài phạm vi task).
+- Chưa kiểm URL presigned hết hạn thật (chỉ kiểm kẹp hạn và sai chữ ký 403).
+- `HttpClient.request` log DEBUG header `Authorization` (xem lát 4.3), chưa xử lý.
+- Hai lần mở verify đầu bị chậm do máy tải cao (load 25), không do mã.
+- Chưa đăng chợ, chưa push, chưa mở PR (đúng phạm vi).
 
 ## Bằng chứng
-- commit, kích thước bundle, kết quả verify và e2e
+- Chi tiết: `flow/s3-storage/bang-chung/261214-phase4-slice45-evidence.md` và `261214-phase4-slice45-e2e-minio-64.txt`.
+- `mvn -B verify`: sdk 249, admin-plugin 110, web-plugin 1 test, 0 lỗi, 0 vi phạm checkstyle, BUILD SUCCESS (log `/tmp/s3-slice45-verify.log`).
+- Bundle 1.0.1: 283 609 byte (1.0.0: 19 518 102 byte), sha256 `5cc0437dc76e11206cfad938c0f6b85c9945be65e9035c55a99e8f3875e06d86`, 31 mục, class major 52, không jar bên thứ ba.
+- E2E MinIO: 64 passed, 0 failed, 0 skipped. Virtual-host với MinIO và curl presigned GET/PUT: đạt.

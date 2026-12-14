@@ -62,9 +62,9 @@ Làm nốt các thao tác còn dùng MinIO SDK: presigned GET (và PUT), Get/Put
 - Test mới: `presignedPutUrlTest`, `presignedUrlWithBadSignatureOrExpiredTest`, `getObjectTest`, `listObjectsPaginationTest` (page size 2, 5 object), `bucketWithoutPolicyTest` (policy rỗng rồi `makePublicPrefixReadable`), `S3XmlTest.parseListObjectsTest`.
 
 ## Còn thiếu / rủi ro
-- MinIO local không bật `MINIO_DOMAIN` nên virtual-host chưa kiểm với MinIO thật (chỉ path-style).
+- Virtual-host với MinIO và curl presigned đã kiểm ở lát 4.5.
 - Chưa chạy `curl` riêng cho presigned; test tích hợp dùng `HttpURLConnection` không kèm credential cho GET, PUT và chữ ký bị sửa (403), tương đương. Hạn 1 giây chỉ kiểm bị kẹp lên 60, chưa kiểm URL hết hạn thật.
-- Dependency `io.minio` vẫn còn trong pom, gỡ ở lát 4.5.
+- Dependency `io.minio` đã gỡ ở lát 4.5.
 - `HttpClient.request` log DEBUG header `Authorization` (xem lát 4.3).
 
 ## Bằng chứng
