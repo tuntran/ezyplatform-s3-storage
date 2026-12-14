@@ -2,7 +2,7 @@
 kind: slice
 id: s3-storage.p05.s01
 title: Viết tài liệu plugin trên chợ
-status: todo                # todo | doing | review | done | blocked | dropped
+status: doing               # todo | doing | review | done | blocked | dropped
 depends_on: [s3-storage.p04.s06]   # phải xong trước
 related: []      # liên quan, không chặn
 tags: []
@@ -32,10 +32,17 @@ Viết tài liệu người dùng (vi và en), tài liệu kỹ thuật nếu c�
 - [ ] `flowboard check flow/s3-storage` sạch; commit.
 
 ## Đã làm
-- Chưa.
+- Đọc bản mới của skill `viet-tai-lieu-du-an-tren-cho`, tải gói script vào thư mục tạm ngoài repo (không commit).
+- Viết 4 tài liệu hướng dẫn dùng trong `marketplace/`, mỗi tài liệu một thư mục gồm `content.md` (tiếng Việt, bản mặc định), `content.en.md`, `meta.json` (DRAFT, priority 10 đến 13), `media/`: `bat-dau-nhanh` (cài đặt, điền kết nối, kiểm tra, bật), `ket-noi-minio-aws-wasabi` (giá trị gợi ý, path-style và virtual-host, region, CDN), `file-cong-khai-va-rieng-tu` (public/private, mở quyền đọc public/, thử lại nền, thay thế, xoá), `gioi-han-va-xu-ly-su-co` (giới hạn 5 GiB không multipart, bảng lỗi).
+- Nội dung đối chiếu với code 1.0.1 (`S3Endpoint`: path-style bị ép khi https và tên bucket có dấu chấm, endpoint s3.amazonaws.com đổi theo region; `setMultipart(false)`) và nhãn giao diện trong `messages*.properties`. Ảnh dùng lại ảnh thật đã chụp ở `docs/screenshots` (dưới 800 KB).
+- Không viết tài liệu kỹ thuật mới: bài kiến trúc `s3-storage-architecture` đã có trên chợ do CI đồng bộ.
 
 ## Còn thiếu / rủi ro
-- Chờ lát 4.6 xong và tag v1.0.1 được chủ nhân duyệt.
+- CHƯA đăng nháp lên chợ: run đăng chợ 1.0.1 (49197312933) fail ở bước upload (HTTP 400 fileName invalid), điều phối dặn không đăng cho tới khi 1.0.1 upload thành công. Sau đó: `node ezydocs.js push <thư mục> --dry-run` rồi `push --draft` cho 4 thư mục.
+- `ezydocs init` sẽ ghi đè `marketplace/project.json` (CI market-sync cũng đọc file này với định dạng khác): khi đăng, chạy ezydocs từ một thư mục tạm có `marketplace/project.json` riêng (baseUrl, projectId, projectName) và liên kết các thư mục tài liệu vào, không đụng file của repo.
+- Mô tả, mô tả ngắn, tag của dự án đã do CI market-sync quản lý (`description*.html`, `project.json`); `project-push` của skill không có chế độ nháp (đổi ngay) nên không dùng. Video chưa có sẵn nên không thêm.
+- Các bài `huong-dan-su-dung-s3-storage` và `s3-storage-user-guide` do CI đồng bộ từ `docs/` đã PUBLISHED và có nội dung chồng lấn; bốn bài mới dùng slug khác nên CI không ghi đè. Chủ nhân cần quyết định giữ cả hai bộ hay gộp.
+- Ảnh trong bài tiếng Anh cho thẻ Truy cập công khai, hộp thoại và kiểm tra kết nối là giao diện tiếng Việt (chưa có ảnh en), đã ghi chú dưới ảnh.
 
 ## Bằng chứng
-- commit, link tài liệu nháp
+- commit và PR của nhánh `tuntran/s3-market-docs`; chưa có link trang nháp.

@@ -1,0 +1,15 @@
+{
+  "id": 0,
+  "type": "PROJECT_DOCUMENT",
+  "status": "DRAFT",
+  "priority": 13,
+  "slug": "",
+  "titles": {
+    "default": "Giới hạn và xử lý sự cố",
+    "en": "Limits and troubleshooting"
+  },
+  "media": [],
+  "sync": {
+    "hashes": {}
+  }
+}

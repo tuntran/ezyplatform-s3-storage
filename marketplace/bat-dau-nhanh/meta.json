@@ -1,0 +1,15 @@
+{
+  "id": 0,
+  "type": "PROJECT_DOCUMENT",
+  "status": "DRAFT",
+  "priority": 10,
+  "slug": "",
+  "titles": {
+    "default": "Bắt đầu nhanh với S3 Storage",
+    "en": "Get started with S3 Storage"
+  },
+  "media": [],
+  "sync": {
+    "hashes": {}
+  }
+}
