@@ -347,6 +347,11 @@ Lưu ý:
 - Plugin không purge CDN. Sau khi media chuyển sang riêng tư hoặc bị thay thế,
   bản CDN đã cache theo key cũ vẫn có thể mở được cho tới khi CDN tự loại bỏ.
 
+## Giới hạn dung lượng
+
+Mỗi file được tải lên S3 trong một yêu cầu duy nhất nên một file tối đa 5 GiB
+(giới hạn của S3 cho một lệnh PUT). Plugin không dùng multipart upload.
+
 ## Ví dụ endpoint
 
 Mới chỉ thử với MinIO. Các dòng còn lại chỉ là điểm khởi đầu; hãy đối chiếu tài

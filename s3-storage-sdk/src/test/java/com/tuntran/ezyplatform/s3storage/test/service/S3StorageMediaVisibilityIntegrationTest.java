@@ -10,14 +10,7 @@ import com.tuntran.ezyplatform.s3storage.service.S3StorageMediaObjectService;
 import com.tuntran.ezyplatform.s3storage.service.S3StorageMediaPendingService;
 import com.tuntran.ezyplatform.s3storage.service.S3StorageMediaVisibilityService;
 import com.tuntran.ezyplatform.s3storage.service.S3StorageSettingService;
-import io.minio.BucketExistsArgs;
-import io.minio.ListObjectsArgs;
-import io.minio.MakeBucketArgs;
-import io.minio.MinioClient;
-import io.minio.RemoveBucketArgs;
-import io.minio.RemoveObjectArgs;
-import io.minio.Result;
-import io.minio.messages.Item;
+import com.tuntran.ezyplatform.s3storage.test.client.S3TestBucketAdmin;
 import org.testng.SkipException;
 import org.testng.annotations.AfterClass;
 import org.testng.annotations.BeforeClass;
@@ -29,9 +22,7 @@ import org.youngmonkeys.ezyplatform.service.MediaService;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.Collections;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -56,7 +47,7 @@ public class S3StorageMediaVisibilityIntegrationTest {
     private static final String PUBLIC_CACHE = "public, max-age=31536000, immutable";
     private static final String PRIVATE_CACHE = "private, max-age=0, no-store";
 
-    private MinioClient adminClient;
+    private S3TestBucketAdmin adminClient;
     private S3StorageClient client;
     private String bucket;
     private Map<Long, S3StorageMediaObject> objects;
@@ -69,12 +60,8 @@ public class S3StorageMediaVisibilityIntegrationTest {
             throw new SkipException("minio is not reachable at: " + ENDPOINT);
         }
         bucket = "s3-storage-visibility-it-" + UUID.randomUUID().toString().substring(0, 8);
-        adminClient = MinioClient.builder()
-            .endpoint(ENDPOINT)
-            .credentials(ACCESS_KEY, SECRET_KEY)
-            .region("us-east-1")
-            .build();
-        adminClient.makeBucket(MakeBucketArgs.builder().bucket(bucket).build());
+        adminClient = new S3TestBucketAdmin(ENDPOINT, ACCESS_KEY, SECRET_KEY, bucket);
+        adminClient.makeBucket();
         S3StorageSettings settings = new S3StorageSettings();
         settings.setEndpoint(ENDPOINT);
         settings.setRegion("us-east-1");
@@ -106,22 +93,7 @@ public class S3StorageMediaVisibilityIntegrationTest {
         if (adminClient == null || bucket == null) {
             return;
         }
-        if (adminClient.bucketExists(BucketExistsArgs.builder().bucket(bucket).build())) {
-            List<String> keys = new ArrayList<>();
-            Iterable<Result<Item>> items = adminClient.listObjects(
-                ListObjectsArgs.builder().bucket(bucket).recursive(true).build()
-            );
-            for (Result<Item> item : items) {
-                keys.add(item.get().objectName());
-            }
-            for (String key : keys) {
-                adminClient.removeObject(
-                    RemoveObjectArgs.builder().bucket(bucket).object(key).build()
-                );
-            }
-            adminClient.removeBucket(RemoveBucketArgs.builder().bucket(bucket).build());
-        }
-        adminClient.close();
+        adminClient.removeBucketWithObjects();
     }
 
     @Test

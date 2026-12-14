@@ -1,8 +1,8 @@
 package com.tuntran.ezyplatform.s3storage.admin.util;
 
 import com.tuntran.ezyplatform.s3storage.admin.model.S3StorageFailure;
+import com.tuntran.ezyplatform.s3storage.client.S3ErrorResponseException;
 import com.tuntran.ezyplatform.s3storage.client.S3StorageException;
-import io.minio.errors.ErrorResponseException;
 
 import java.io.IOException;
 import java.util.Arrays;
@@ -53,8 +53,8 @@ public final class AdminS3StorageFailures {
         Throwable ioError = null;
         for (Throwable it = error; it != null && !visited.containsKey(it); it = it.getCause()) {
             visited.put(it, Boolean.TRUE);
-            if (it instanceof ErrorResponseException) {
-                return ofErrorCode(errorCodeOf((ErrorResponseException) it));
+            if (it instanceof S3ErrorResponseException) {
+                return ofErrorCode(((S3ErrorResponseException) it).getCode());
             }
             if (it instanceof S3StorageException
                 && it.getCause() == null
@@ -99,10 +99,6 @@ public final class AdminS3StorageFailures {
             return new S3StorageFailure(REASON_BUCKET_NOT_FOUND, detail);
         }
         return new S3StorageFailure(REASON_S3_ERROR, detail);
-    }
-
-    private static String errorCodeOf(ErrorResponseException error) {
-        return error.errorResponse() == null ? null : error.errorResponse().code();
     }
 
     private static String sanitizeCode(String code) {

@@ -358,6 +358,11 @@ Notes:
   replaced, a copy already cached by the CDN under the old key can stay
   reachable until the CDN evicts it.
 
+## Size limit
+
+Each file is uploaded to S3 in a single request, so one file can be at most
+5 GiB (the S3 limit for a single PUT). Multipart upload is not used.
+
 ## Example endpoints
 
 Only MinIO was tested. The other rows are starting points; check your

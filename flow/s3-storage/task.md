@@ -3,14 +3,16 @@ kind: task
 id: s3-storage
 title: Plugin S3 Storage cho EzyPlatform (issue #1)
 status: doing
+approval: approved
+approved_at: 2026-12-11   # 16:46 (+07)
 depends_on: []
 related: []
 tags: [ezyplatform, s3, plugin]
 owner: chủ nhân
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 ## Tóm tắt
-Plugin EzyPlatform "S3 Storage" (admin + web, Java 8) lưu media lên dịch vụ tương thích S3. Hợp đồng: https://github.com/tuntran/ezyplatform-s3-storage/issues/1. Code ở branch `feat/s3-storage-plugin`. Phase 1 (xây và kiểm chứng) xong; phase 2 (sửa lỗi Minor của review vòng 3, quyết định của chủ nhân, build lại bundle, mở PR) còn lại.
+Plugin EzyPlatform "S3 Storage" (admin + web, Java 8) lưu media lên dịch vụ tương thích S3. Hợp đồng: https://github.com/tuntran/ezyplatform-s3-storage/issues/1. Code ở branch `feat/s3-storage-plugin`. Phase 1 đến 3 xong (xây, hoàn thiện, đăng chợ 1.0.0). Phase 4 (item 216, nhánh `tuntran/s3-drop-aws-sdk`): bỏ MinIO SDK, gọi S3 qua ezyhttp `HttpClient` với SigV4 tự ký, ra 1.0.1; thiết kế ở `phase-04/context/thiet-ke-client-s3.md`.
 
 ## Mục tiêu
 - Implement `MediaUpDownloader` của SDK 0.0.2 để upload/download/xoá media qua S3 (MinIO, AWS S3, Wasabi, R2...), có UI và tài liệu vi/en, rồi đăng lên chợ ezyplatform.com.
@@ -22,7 +24,7 @@ Plugin EzyPlatform "S3 Storage" (admin + web, Java 8) lưu media lên dịch v�
 - Presigned PUT từ trình duyệt; quản lý lifecycle/CORS; hạn mức dung lượng trên S3; purge CDN; thử với AWS/Wasabi thật; tự đăng lên chợ.
 
 ## Ràng buộc
-- Java 8, không sửa core, chỉ một client S3 (`io.minio:minio:8.5.17`). Tên `s3-storage`, hiển thị "S3 Storage", package `com.tuntran.ezyplatform.s3storage`, miễn phí.
+- Java 8, không sửa core, chỉ một client S3. Đến 1.0.0 là `io.minio:minio:8.5.17`; từ 1.0.1 (phase 4) là client tự ký SigV4 trên `com.tvd12:ezyhttp-client` (provided, có sẵn trong EzyPlatform), không đóng gói thư viện S3. Tên `s3-storage`, hiển thị "S3 Storage", package `com.tuntran.ezyplatform.s3storage`, miễn phí.
 - `~/ezyplatform` chỉ đọc (đang phục vụ dự án Synkao): không cài plugin, không đổi setting, không đụng DB.
 - Không commit bí mật; credential MinIO chỉ ở `.env` local (đã gitignore) hoặc giá trị mặc định cho test.
 - Lỗi không liên quan: mở issue riêng label `ai-handle` (đã có #2-#5).

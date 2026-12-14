@@ -1,0 +1,15 @@
+S3 Storage 1.0.1 - lighter bundle
+
+English
+- The plugin no longer ships the MinIO SDK. It signs S3 requests itself (SigV4) and uses the HTTP client that EzyPlatform already provides.
+- Bundle size drops from about 18.6 MiB to about 277 KiB; no third-party jars inside the plugin.
+- Same settings and behavior as 1.0.0. Path-style and virtual-hosted style addressing both work.
+- Limit: a file is uploaded in one request, so one file can be at most 5 GiB (no multipart upload).
+- Tested with MinIO; AWS S3, Cloudflare R2 and Wasabi are expected to work but are not tested.
+
+Tiếng Việt
+- Plugin không còn đóng gói MinIO SDK. Plugin tự ký yêu cầu S3 (SigV4) và dùng HTTP client có sẵn của EzyPlatform.
+- Dung lượng bundle giảm từ khoảng 18,6 MiB xuống khoảng 277 KiB; không còn jar bên thứ ba trong plugin.
+- Cài đặt và hành vi như 1.0.0. Hỗ trợ cả path-style và virtual-hosted style.
+- Giới hạn: mỗi file được tải lên trong một yêu cầu nên tối đa 5 GiB (không dùng multipart upload).
+- Đã kiểm thử với MinIO; AWS S3, Cloudflare R2, Wasabi dự kiến chạy được nhưng chưa kiểm thử.

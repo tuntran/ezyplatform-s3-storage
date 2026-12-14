@@ -10,14 +10,6 @@ import com.tuntran.ezyplatform.s3storage.client.S3StorageClientFactory;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageMediaObject;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageObjectInfo;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageSettings;
-import io.minio.BucketExistsArgs;
-import io.minio.ListObjectsArgs;
-import io.minio.MakeBucketArgs;
-import io.minio.MinioClient;
-import io.minio.RemoveBucketArgs;
-import io.minio.RemoveObjectArgs;
-import io.minio.Result;
-import io.minio.messages.Item;
 import org.mockito.ArgumentCaptor;
 import org.testng.SkipException;
 import org.testng.annotations.AfterClass;
@@ -36,9 +28,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.file.Files;
 import java.security.MessageDigest;
-import java.util.ArrayList;
 import java.util.Collections;
-import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -64,7 +54,7 @@ public class AdminS3StorageMediaMigratorIntegrationTest {
     private static final String ACCESS_KEY = envOrDefault("MINIO_ROOT_USER", "minioadmin");
     private static final String SECRET_KEY = envOrDefault("MINIO_ROOT_PASSWORD", "minioadmin");
 
-    private MinioClient adminClient;
+    private S3TestBucketAdmin adminClient;
     private S3StorageClient client;
     private String bucket;
     private File uploadFolder;
@@ -78,12 +68,8 @@ public class AdminS3StorageMediaMigratorIntegrationTest {
             throw new SkipException("minio is not reachable at: " + ENDPOINT);
         }
         bucket = "s3-storage-migration-it-" + UUID.randomUUID().toString().substring(0, 8);
-        adminClient = MinioClient.builder()
-            .endpoint(ENDPOINT)
-            .credentials(ACCESS_KEY, SECRET_KEY)
-            .region("us-east-1")
-            .build();
-        adminClient.makeBucket(MakeBucketArgs.builder().bucket(bucket).build());
+        adminClient = new S3TestBucketAdmin(ENDPOINT, ACCESS_KEY, SECRET_KEY, bucket);
+        adminClient.makeBucket();
         S3StorageSettings settings = new S3StorageSettings();
         settings.setEndpoint(ENDPOINT);
         settings.setRegion("us-east-1");
@@ -135,22 +121,7 @@ public class AdminS3StorageMediaMigratorIntegrationTest {
         if (adminClient == null || bucket == null) {
             return;
         }
-        if (adminClient.bucketExists(BucketExistsArgs.builder().bucket(bucket).build())) {
-            List<String> keys = new ArrayList<>();
-            Iterable<Result<Item>> items = adminClient.listObjects(
-                ListObjectsArgs.builder().bucket(bucket).recursive(true).build()
-            );
-            for (Result<Item> item : items) {
-                keys.add(item.get().objectName());
-            }
-            for (String key : keys) {
-                adminClient.removeObject(
-                    RemoveObjectArgs.builder().bucket(bucket).object(key).build()
-                );
-            }
-            adminClient.removeBucket(RemoveBucketArgs.builder().bucket(bucket).build());
-        }
-        adminClient.close();
+        adminClient.removeBucketWithObjects();
     }
 
     @Test
