@@ -2,7 +2,7 @@
 kind: slice
 id: s3-storage.p04.s06
 title: Review toàn phase 4 trước khi mở PR
-status: todo                # todo | doing | review | done | blocked | dropped
+status: done                # todo | doing | review | done | blocked | dropped
 depends_on: [s3-storage.p04.s05]   # phải xong trước
 related: []      # liên quan, không chặn
 tags: [s3, review]
@@ -11,9 +11,9 @@ kind_of_work: review  # code | research | design | debug | data | docs | review
 rework: 0                   # số lần bị review/QA trả về phải sửa
 rework_cause: []            # mỗi lần rework một giá trị: context | spec | gate | model | other
 escalations: []             # các lần nâng model, vd [sonnet>opus]
-tasks: []                   # task id Orca của các worker đã làm lát này
+tasks: [task_cd7b9d6cbd48]                   # task id Orca của các worker đã làm lát này
 owner: worker             # worker | bot:<tên> | chủ nhân
-updated: 2026-12-11
+updated: 2026-12-14
 ---
 
 ## Tóm tắt
@@ -33,12 +33,13 @@ Review độc lập toàn bộ thay đổi của phase 4 (từ `0d91192` đến 
 
 ## Phạm vi file được sửa
 - Chỉ file lát này và file báo cáo review trong `flow/s3-storage/bang-chung/` (ví dụ `261211-phase4-review.md`). Không sửa code; lỗi thì ghi và trả lát.
+- Điều phối viên (2026-12-14) cho phép tự sửa lỗi nhỏ và rõ kèm test; lát này chỉ thêm một test tích hợp.
 
 ## Done means
-- [ ] Báo cáo review liệt kê phát hiện theo Critical, Major, Minor, có file:dòng và cách tái hiện.
-- [ ] Tự chạy lại `mvn -B verify` (với MinIO) và kiểm bundle (kích thước, không còn jar MinIO); ghi kết quả.
-- [ ] Không còn Critical/Major chưa xử lý, hoặc đã trả về lát tương ứng (tăng `rework` của lát đó).
-- [ ] File lát ghi Đã làm, Còn thiếu, Bằng chứng; `flowboard check flow` sạch; commit lên nhánh `tuntran/s3-drop-aws-sdk`.
+- [x] Báo cáo review liệt kê phát hiện theo Critical, Major, Minor, có file:dòng và cách tái hiện.
+- [x] Tự chạy lại `mvn -B verify` (với MinIO) và kiểm bundle (kích thước, không còn jar MinIO); ghi kết quả.
+- [x] Không còn Critical/Major chưa xử lý, hoặc đã trả về lát tương ứng (tăng `rework` của lát đó).
+- [x] File lát ghi Đã làm, Còn thiếu, Bằng chứng; `flowboard check flow` sạch; commit lên nhánh `tuntran/s3-drop-aws-sdk`.
 
 ## Lệnh kiểm tra
 - `git diff 0d91192...HEAD --stat`, `git diff 0d91192...HEAD -- s3-storage-*`.
@@ -47,10 +48,16 @@ Review độc lập toàn bộ thay đổi của phase 4 (từ `0d91192` đến 
 - `flowboard check flow`.
 
 ## Đã làm
-- Chưa.
+- Review `git diff main...HEAD` (mã sdk, admin, pom, bundle) đối chiếu source `ezyhttp-client` 1.6.7: ký SigV4, URI encoding, presigned, path-style/virtual-host, lỗi XML và mã HTTP, stream, timeout, log, Java 8, thread-safety, tương thích cấu hình 1.0.0, ezyhttp có trong `lib` của EzyPlatform. Báo cáo: `flow/s3-storage/bang-chung/261214-phase4-review.md`.
+- Không có Critical/Major. Bổ sung `S3StorageClientIntegrationTest.specialCharacterKeyTest` (key có dấu cách, `+`, unicode, ký tự phụ: put file, stat, presigned GET/PUT, GetObject, copy, list, delete trên MinIO).
+- Chạy lại `mvn -B verify` với MinIO, mở PR vào `main`.
 
 ## Còn thiếu / rủi ro
-- ...
+- Năm điểm Minor không chặn (region dò lỗi nhớ `us-east-1`, upload lớn bị từ chối sớm báo IOException, GET theo redirect, host AWS theo region cấu hình, URL công khai bucket có dấu chấm có từ trước); chi tiết trong báo cáo.
+- Chưa thử AWS, Wasabi, R2 thật; chưa kiểm presigned hết hạn thật; không multipart (tối đa 5 GiB).
+- Bundle không build lại vì lát này chỉ đổi test; `marketplace/s3-storage-1.0.1.zip` vẫn là bản của lát 4.5. Chưa tạo tag v1.0.1, chưa đăng chợ.
 
 ## Bằng chứng
-- báo cáo review, commit
+- `mvn -B verify`: sdk 250 (thêm 1), admin-plugin 110, web-plugin 1, 0 lỗi, 0 skip, 0 vi phạm checkstyle, BUILD SUCCESS (log `/tmp/s3-slice46-verify.log`); `specialCharacterKeyTest` PASS.
+- Bundle 1.0.1: 283 609 byte (1.0.0: 19 518 102 byte), 31 mục, không jar MinIO hay ezyhttp (`unzip -l`).
+- Báo cáo review `flow/s3-storage/bang-chung/261214-phase4-review.md`, PR (link trong mô tả task Orca).

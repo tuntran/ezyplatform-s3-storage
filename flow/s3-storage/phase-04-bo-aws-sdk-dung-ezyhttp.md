@@ -7,7 +7,7 @@ depends_on: [s3-storage.p03]
 related: []
 tags: [s3, sigv4, ezyhttp, release]
 owner: chủ nhân
-updated: 2026-12-11
+updated: 2026-12-14
 ---
 
 ## Tóm tắt
@@ -21,9 +21,11 @@ Item 216, góp ý của EzyPlatform: thư viện S3 quá nặng, dễ xung độ
 
 ## Đã làm
 - Lát 4.1: đọc mã, thiết kế (`phase-04/context/thiet-ke-client-s3.md`), chia lát, đo bundle 1.0.0.
+- Lát 4.2 đến 4.5: signer SigV4, client object, list, policy, presigned trên ezyhttp; gỡ MinIO SDK; bản 1.0.1, bundle 283 609 byte; e2e MinIO 64/64.
+- Lát 4.6: review Opus không còn Critical/Major, thêm test key ký tự đặc biệt, verify xanh (sdk 250, admin 110, web 1), mở PR vào `main`.
 
 ## Còn thiếu / rủi ro
-- Lát 4.2 đến 4.6.
+- PR chờ duyệt và merge; tag v1.0.1 và đăng chợ chưa làm.
 - Không làm multipart (object tối đa 5 GiB); chưa thử AWS, Wasabi thật.
 
 ## Bằng chứng

@@ -272,6 +272,41 @@ public class S3StorageClientIntegrationTest {
     }
 
     @Test
+    public void specialCharacterKeyTest() throws Exception {
+        String key = "site/special chars/my file+1 (a)~ảnh=&'!*@$,;.png";
+        String copiedKey = "site/special chars/bản sao+2 %41.png";
+        client.putObject(tempFile, key, "image/png", PRIVATE_CACHE_CONTROL);
+        S3StorageObjectInfo info = client.statObject(key);
+        assertNotNull(info);
+        assertEquals(info.getSize(), tempFile.length());
+        assertEquals(httpBody(client.presignedGetUrl(key)), "fake png content");
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+        client.getObject(key, outputStream);
+        assertEquals(
+            new String(outputStream.toByteArray(), StandardCharsets.UTF_8),
+            "fake png content"
+        );
+        client.copyObject(key, copiedKey, null, PUBLIC_CACHE_CONTROL);
+        assertEquals(client.statObject(copiedKey).getContentType(), "image/png");
+        List<String> listed = new ArrayList<>();
+        for (S3ObjectSummary object : client.listObjects("site/special chars/")) {
+            listed.add(object.getKey());
+        }
+        assertEquals(listed.size(), 2);
+        assertTrue(listed.contains(key));
+        assertTrue(listed.contains(copiedKey));
+        String presignedPutKey = "site/special chars/tải lên+3.txt";
+        assertEquals(httpPut(client.presignedPutUrl(presignedPutKey, 120), "uploaded"), 200);
+        assertEquals(client.statObject(presignedPutKey).getSize(), 8);
+        client.removeObject(key);
+        client.removeObject(copiedKey);
+        client.removeObject(presignedPutKey);
+        assertFalse(client.exists(key));
+        assertFalse(client.exists(copiedKey));
+        assertFalse(client.exists(presignedPutKey));
+    }
+
+    @Test
     public void listObjectsPaginationTest() {
         List<String> keys = new ArrayList<>();
         for (int i = 0; i < 5; ++i) {
