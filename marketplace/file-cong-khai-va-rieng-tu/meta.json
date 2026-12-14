@@ -1,0 +1,15 @@
+{
+  "id": 0,
+  "type": "PROJECT_DOCUMENT",
+  "status": "DRAFT",
+  "priority": 3,
+  "slug": "",
+  "titles": {
+    "default": "File công khai và riêng tư",
+    "en": "Public and private files"
+  },
+  "media": [],
+  "sync": {
+    "hashes": {}
+  }
+}

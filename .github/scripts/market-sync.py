@@ -22,27 +22,22 @@ SHA_TAG = "sha256:"
 IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg")
 
 DOCS = [
-    {
-        "slug": "huong-dan-su-dung-s3-storage",
-        "file": "docs/user-guide.vi.md",
-        "type": "PROJECT_DOCUMENT",
-        "lang": "vi",
-    },
-    {
-        "slug": "s3-storage-user-guide",
-        "file": "docs/user-guide.en.md",
-        "type": "PROJECT_DOCUMENT",
-        "lang": "en",
-    },
+    {"folder": "bat-dau-nhanh", "type": "PROJECT_DOCUMENT", "lang": "en", "priority": "1"},
+    {"folder": "ket-noi-minio-aws-wasabi", "type": "PROJECT_DOCUMENT", "lang": "en", "priority": "2"},
+    {"folder": "file-cong-khai-va-rieng-tu", "type": "PROJECT_DOCUMENT", "lang": "en", "priority": "3"},
+    {"folder": "gioi-han-va-xu-ly-su-co", "type": "PROJECT_DOCUMENT", "lang": "en", "priority": "4"},
     {
         "slug": "s3-storage-architecture",
         "file": "docs/architecture.md",
         "type": "PROJECT_TECHNICAL_DOCUMENT",
         "lang": "en",
+        "priority": "5",
     },
 ]
+GUIDE_FILES = ["docs/user-guide.vi.md", "docs/user-guide.en.md"]
+RETIRED_SLUGS = ["huong-dan-su-dung-s3-storage", "s3-storage-user-guide"]
 DOC_STATUS = "PUBLISHED"
-DOC_PRIORITY = "1"
+RETIRED_STATUS = "ARCHIVED"
 
 REFRESH_HINT = (
     "The market token expired or was revoked. Run 'ezymarket.py login --force' on a "
@@ -131,6 +126,7 @@ class Sync:
         self.changes = []
         self.notes = []
         self.media_list = None
+        self.doc_links = {}
         with open(os.path.join(root, "marketplace", "project.json")) as handle:
             self.project_json = json.load(handle)
         self.slug = re.sub(
@@ -202,10 +198,23 @@ class Sync:
     def doc_url(self, slug):
         return "%s/market/items/%s/docs/%s" % (BASE, self.slug, slug)
 
-    def convert(self, doc):
-        source = os.path.join(self.root, doc["file"])
-        source_dir = posixpath.dirname(doc["file"])
-        doc_paths = {d["file"]: d["slug"] for d in DOCS}
+    def doc_sources(self, doc):
+        if "folder" not in doc:
+            return doc["file"], None, doc["file"], None
+        folder = "marketplace/" + doc["folder"]
+        with open(os.path.join(self.root, folder, "meta.json"), encoding="utf-8") as handle:
+            titles = json.load(handle)["titles"]
+        return (
+            folder + "/content.md",
+            titles["default"],
+            folder + "/content." + doc["lang"] + ".md",
+            titles[doc["lang"]],
+        )
+
+    def convert(self, file, fixed_title=None):
+        source = os.path.join(self.root, file)
+        source_dir = posixpath.dirname(file)
+        doc_paths = {d["file"]: d["slug"] for d in DOCS if "file" in d}
         text = read_bytes(source).decode("utf-8")
         link = re.compile(r"(!?\[[^\]\n]*\]\()([^)\s]+)(\))")
 
@@ -217,10 +226,12 @@ class Sync:
             resolved = posixpath.normpath(posixpath.join(source_dir, urllib.parse.unquote(path)))
             full = os.path.join(self.root, resolved)
             suffix = "#" + fragment if fragment else ""
-            if resolved in doc_paths:
+            if resolved in self.doc_links:
+                url = self.doc_url(self.doc_links[resolved]) + suffix
+            elif resolved in doc_paths:
                 url = self.doc_url(doc_paths[resolved]) + suffix
             elif not os.path.exists(full):
-                raise SyncError("%s links to %s which does not exist" % (doc["file"], target))
+                raise SyncError("%s links to %s which does not exist" % (file, target))
             elif os.path.isfile(full) and resolved.lower().endswith(IMAGE_EXTENSIONS):
                 url = self.media_url(self.media_for(full)) + suffix
             elif os.path.isdir(full):
@@ -236,9 +247,11 @@ class Sync:
                 fenced = not fenced
             out.append(line if fenced else link.sub(rewrite, line))
         content = "\n".join(out).strip()
+        if fixed_title:
+            return fixed_title, content
         title = re.search(r"^#\s+(.+?)\s*$", content, re.M)
         if not title:
-            raise SyncError("%s has no top level heading for the title" % doc["file"])
+            raise SyncError("%s has no top level heading for the title" % file)
         return title.group(1), content
 
     def fetch_doc(self, doc_id, lang):
@@ -260,51 +273,89 @@ class Sync:
             print("      ... %d more diff lines" % (len(diff) - 40))
 
     def sync_docs(self):
-        existing = {d["slug"]: d for d in self.market.pages("/api/v1/account/projects/%d/docs" % self.project_id)}
+        listed = list(self.market.pages("/api/v1/account/projects/%d/docs" % self.project_id))
+        existing = {d["slug"]: d for d in listed}
+        by_title = {}
+        for item in listed:
+            by_title.setdefault(item["title"], item)
+        first = by_title.get(self.doc_sources(DOCS[0])[1])
+        if first:
+            for guide in GUIDE_FILES:
+                self.doc_links[guide] = first["slug"]
         for doc in DOCS:
-            title, content = self.convert(doc)
+            file, fixed_title, lang_file, lang_fixed_title = self.doc_sources(doc)
+            title, content = self.convert(file, fixed_title)
+            if lang_file == file:
+                lang_title, lang_content = title, content
+            else:
+                lang_title, lang_content = self.convert(lang_file, lang_fixed_title)
             body = {
                 "title": title,
                 "content": content,
                 "status": DOC_STATUS,
                 "postType": doc["type"],
                 "language": "",
-                "priority": DOC_PRIORITY,
+                "priority": doc["priority"],
             }
-            current = existing.get(doc["slug"])
+            label = doc.get("slug") or doc["folder"]
+            current = existing.get(doc["slug"]) if "slug" in doc else by_title.get(title)
             if not current:
-                self.record("create doc %s (%s)" % (doc["slug"], doc["file"]))
+                self.record("create doc %s (%s)" % (label, file))
                 if not self.dry_run:
                     self.market.request("POST", "/api/v1/account/projects/%d/docs/create" % self.project_id, body)
-                continue
+                    created = list(self.market.pages("/api/v1/account/projects/%d/docs" % self.project_id))
+                    current = next((d for d in created if d["title"] == title), None)
+                    if current is None:
+                        raise SyncError("created doc %s was not found in the doc list" % label)
+                else:
+                    continue
+            else:
+                doc_id = current["id"]
+                old_title, old_content = self.fetch_doc(doc_id, "")
+                reasons = []
+                if old_content != content:
+                    reasons.append("content")
+                if old_title != title:
+                    reasons.append("title")
+                if current.get("status") != DOC_STATUS:
+                    reasons.append("status")
+                if current.get("type") != doc["type"]:
+                    reasons.append("type")
+                if str(current.get("priority")) != doc["priority"]:
+                    reasons.append("priority")
+                if reasons:
+                    self.record("update doc %s: %s" % (label, ", ".join(reasons)))
+                    if "content" in reasons:
+                        self.show_diff(label, old_content, content)
+                    if not self.dry_run:
+                        self.put_doc(doc_id, body)
+            if doc is DOCS[0]:
+                for guide in GUIDE_FILES:
+                    self.doc_links[guide] = current["slug"]
             doc_id = current["id"]
-            old_title, old_content = self.fetch_doc(doc_id, "")
-            reasons = []
-            if old_content != content:
-                reasons.append("content")
-            if old_title != title:
-                reasons.append("title")
-            if current.get("status") != DOC_STATUS:
-                reasons.append("status")
-            if current.get("type") != doc["type"]:
-                reasons.append("type")
-            if str(current.get("priority")) != DOC_PRIORITY:
-                reasons.append("priority")
-            if reasons:
-                self.record("update doc %s: %s" % (doc["slug"], ", ".join(reasons)))
-                if "content" in reasons:
-                    self.show_diff(doc["slug"], old_content, content)
+            old_title, old_content = self.fetch_doc(doc_id, doc["lang"])
+            if (old_title, old_content) != (lang_title, lang_content):
+                self.record("update doc %s translation %s" % (label, doc["lang"]))
+                self.show_diff(label + "." + doc["lang"], old_content, lang_content)
                 if not self.dry_run:
-                    self.put_doc(doc_id, body)
-            lang_title, lang_content = self.fetch_doc(doc_id, doc["lang"])
-            translation_differs = (lang_title, lang_content) != (old_title, old_content)
-            if self.dry_run and reasons and not translation_differs:
-                continue
-            if (lang_title, lang_content) != (title, content) and (translation_differs or not self.dry_run):
-                self.record("update doc %s translation %s" % (doc["slug"], doc["lang"]))
-                self.show_diff(doc["slug"] + "." + doc["lang"], lang_content, content)
+                    self.put_doc(doc_id, dict(body, title=lang_title, content=lang_content, language=doc["lang"]))
+        for slug in RETIRED_SLUGS:
+            current = existing.get(slug)
+            if current and current.get("status") != RETIRED_STATUS:
+                self.record("archive retired doc %s" % slug)
                 if not self.dry_run:
-                    self.put_doc(doc_id, dict(body, language=doc["lang"]))
+                    old_title, old_content = self.fetch_doc(current["id"], "")
+                    self.put_doc(
+                        current["id"],
+                        {
+                            "title": old_title,
+                            "content": old_content,
+                            "status": RETIRED_STATUS,
+                            "postType": current.get("type"),
+                            "language": "",
+                            "priority": str(current.get("priority")),
+                        },
+                    )
 
     def put_doc(self, doc_id, body):
         self.market.request("PUT", "/api/v1/account/projects/%d/docs/%d" % (self.project_id, doc_id), body)

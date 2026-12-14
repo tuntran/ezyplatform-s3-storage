@@ -1,0 +1,15 @@
+{
+  "id": 0,
+  "type": "PROJECT_DOCUMENT",
+  "status": "DRAFT",
+  "priority": 2,
+  "slug": "",
+  "titles": {
+    "default": "Kết nối MinIO, AWS S3 và Wasabi",
+    "en": "Connect MinIO, AWS S3 and Wasabi"
+  },
+  "media": [],
+  "sync": {
+    "hashes": {}
+  }
+}
