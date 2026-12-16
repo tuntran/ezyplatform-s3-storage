@@ -46,8 +46,7 @@ Tag `v1.0.1` chạy workflow đăng chợ và hỏng ở bước upload với `H
   - Đọc lại trang dự án: "Phiên bản 1.0.0, Trạng thái: Đang xem xét", không còn lý do từ chối, chỉ còn nút "Huỷ phiên bản 1.0.0"; `ezymarket.py status`: `REVIEWING`.
 
 ## Còn thiếu / rủi ro
-- Chờ nhân viên chợ duyệt 1.0.0. Khi thành `RELEASABLE`, chạy workflow `market-publish.yml` với `mode=release-only` (hoặc `ezymarket.py release --name s3-storage`) sau khi chủ nhân xác nhận.
-- Lệch phiên bản: `main` và tag `v1.0.1` mang 1.0.1, còn chợ có 1.0.0 với cùng code. Khi 1.0.0 đã phát hành, có thể đăng 1.0.1 (cùng code, chỉ khác số) bằng `gh workflow run market-publish.yml --ref v1.0.1 -f mode=publish`, không cần tag mới; hoặc bỏ qua 1.0.1 và đăng thay đổi kế tiếp dưới 1.0.2. Trong lúc 1.0.0 còn REVIEWING thì mọi upload 1.0.1 sẽ bị từ chối.
+- Cập nhật 16/12/2026: nhân viên chợ đã duyệt và bản 1.0.0 (cùng code với 1.0.1) đã phát hành ngày 15/12/2026. Tag `v1.0.1` vẫn ở `d4ad0e4`, không dời. Việc đăng 1.0.1 nằm ở phase-06 (sau khi kiểm với Cloudflare R2); nếu phải sửa code plugin thì chủ nhân chọn số phiên bản.
 - Các mục dưới đây là phương án trước khi chủ nhân chọn tải lại 1.0.0, giữ để tham khảo:
 - Việc của chủ nhân (phía chợ), chọn một trong hai:
   1. Khuyên dùng: xoá bản 1.0.0 bị từ chối, giữ 1.0.1. Trên máy đã đăng nhập chợ: `python3 <skill-dir>/scripts/ezymarket.py delete-newest --name s3-storage` (hoặc nút tương ứng trên trang project), kiểm lại trang chỉ còn nút tải lên bản mới. Sau đó chạy lại workflow cho tag có sẵn, không cần tag mới: `gh workflow run market-publish.yml -R tuntran/ezyplatform-s3-storage --ref v1.0.1 -f mode=publish`. Chạy theo ref tag nên bước gắn zip vào GitHub Release vẫn chạy.

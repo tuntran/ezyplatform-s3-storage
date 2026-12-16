@@ -2,7 +2,7 @@
 kind: slice
 id: s3-storage.p03.s01
 title: Đăng plugin 1.0.0 lên chợ
-status: blocked
+status: done
 depends_on: [s3-storage.p02.s05]
 related: []      # liên quan, không chặn
 tags: [marketplace]
@@ -29,6 +29,7 @@ Tạo project S3 Storage trên chợ ezyplatform.com (miễn phí) và upload bu
 - Mô tả project viết song ngữ trong cùng trường `description` (`marketplace/description.html`: Việt, đường kẻ, English), đã `update` lên chợ; trang lang=vi hiện phần Việt trước.
 
 ## Còn thiếu / rủi ro
+- Cập nhật 16/12/2026: bản 1.0.0 đã được duyệt và phát hành ngày 15/12/2026; các mục dưới đây là ghi chú lúc đang chờ duyệt.
 - Bản 1.0.0 đang `REVIEWING`, chờ nhân viên chợ duyệt và ký bundle; tác giả không tự duyệt được. Khi thành `RELEASABLE` cần chạy `ezymarket.py release --name s3-storage`, rồi kiểm lại trang công khai và đổi status lát thành done.
 - Tab Tài liệu: bản public của API (`/api/v1/projects/s3-storage/docs`) trả `project: notFound` cho tới khi bản 1.0.0 được release (cùng lý do trang chợ chưa có bản released), nên tab sẽ chỉ hiện bài sau khi chợ duyệt và release. Cần kiểm lại tab sau release.
 - Bài tài liệu: trong bài, các link tương đối tới `user-guide.*.md` và `architecture.md` (đầu bài) không mở được trên chợ.

@@ -12,7 +12,7 @@ owner: chủ nhân
 updated: 2026-12-11
 ---
 ## Tóm tắt
-Plugin EzyPlatform "S3 Storage" (admin + web, Java 8) lưu media lên dịch vụ tương thích S3. Hợp đồng: https://github.com/tuntran/ezyplatform-s3-storage/issues/1. Code ở branch `feat/s3-storage-plugin`. Phase 1 đến 3 xong (xây, hoàn thiện, đăng chợ 1.0.0). Phase 4 (item 216, nhánh `tuntran/s3-drop-aws-sdk`): bỏ MinIO SDK, gọi S3 qua ezyhttp `HttpClient` với SigV4 tự ký, ra 1.0.1; thiết kế ở `phase-04/context/thiet-ke-client-s3.md`.
+Plugin EzyPlatform "S3 Storage" (admin + web, Java 8) lưu media lên dịch vụ tương thích S3. Hợp đồng: https://github.com/tuntran/ezyplatform-s3-storage/issues/1. Code ở branch `feat/s3-storage-plugin`. Phase 1 đến 3 xong (xây, hoàn thiện, đăng chợ 1.0.0). Phase 4 (item 216, nhánh `tuntran/s3-drop-aws-sdk`): bỏ MinIO SDK, gọi S3 qua ezyhttp `HttpClient` với SigV4 tự ký, ra 1.0.1; thiết kế ở `phase-04/context/thiet-ke-client-s3.md`. Phase 5 viết tài liệu chợ (đã đăng). Phase 6: kiểm với Cloudflare R2 thật rồi mới đăng 1.0.1 (chủ nhân quyết định 2026-12-16); bản 1.0.0 đã phát hành trên chợ ngày 15/12/2026.
 
 ## Mục tiêu
 - Implement `MediaUpDownloader` của SDK 0.0.2 để upload/download/xoá media qua S3 (MinIO, AWS S3, Wasabi, R2...), có UI và tài liệu vi/en, rồi đăng lên chợ ezyplatform.com.

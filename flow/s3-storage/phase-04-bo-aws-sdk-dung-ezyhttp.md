@@ -25,7 +25,7 @@ Item 216, góp ý của EzyPlatform: thư viện S3 quá nặng, dễ xung độ
 - Lát 4.6: review Opus không còn Critical/Major, thêm test key ký tự đặc biệt, verify xanh (sdk 250, admin 110, web 1), mở PR vào `main`.
 
 ## Còn thiếu / rủi ro
-- PR chờ duyệt và merge; tag v1.0.1 và đăng chợ chưa làm.
+- PR #11 đã merge. Tag `v1.0.1` có trên `d4ad0e4`. Chợ đã phát hành bản 1.0.0 (cùng code với 1.0.1) ngày 15/12/2026; việc đăng 1.0.1 chuyển sang phase-06, sau khi kiểm với Cloudflare R2.
 - Không làm multipart (object tối đa 5 GiB); chưa thử AWS, Wasabi thật.
 
 ## Bằng chứng
