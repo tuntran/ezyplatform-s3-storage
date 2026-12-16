@@ -118,10 +118,13 @@ và trạng thái **Đọc ẩn danh**:
 
 Trạng thái dùng cài đặt đã lưu. Bấm **Kiểm tra lại** sau khi đổi cài đặt.
 
-Plugin nhớ kết quả kiểm tra này 5 phút (1 phút nếu bản thân lần kiểm tra bị lỗi).
-Nếu bạn mở hoặc đóng quyền đọc ẩn danh của `public/` trong trang của nhà cung cấp,
-website có thể mất tối đa 5 phút mới chuyển giữa link trực tiếp và link có ký;
-trong lúc đó không media nào bị mất.
+Website kiểm tra ở luồng nền nên không request tải nào phải chờ. Kết quả dứt khoát
+(đọc được hoặc bị từ chối) được nhớ 5 phút và vẫn được dùng trong lúc kiểm lại;
+nếu lần kiểm lại không kết luận được (lỗi mạng, timeout, lỗi 5xx), plugin giữ kết
+quả cũ và thử lại sau 1 phút. Khi chưa có kết quả nào: có Public base URL thì dùng
+link trực tiếp, không có thì dùng link có ký. Nếu bạn mở hoặc đóng quyền đọc ẩn
+danh của `public/` trong trang của nhà cung cấp, website có thể mất tối đa 5 phút
+mới chuyển giữa link trực tiếp và link có ký; trong lúc đó không media nào bị mất.
 
 **Mở quyền đọc public/** hỏi xác nhận, rồi đổi bucket policy:
 

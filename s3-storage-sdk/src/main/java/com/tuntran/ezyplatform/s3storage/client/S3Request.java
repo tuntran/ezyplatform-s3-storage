@@ -19,6 +19,7 @@ public class S3Request {
     private byte[] bytes;
     private File file;
     private boolean checkErrorBody;
+    private int timeoutMillis;
 
     public S3Request(HttpMethod method, String key) {
         this.method = method;
@@ -47,6 +48,11 @@ public class S3Request {
 
     public S3Request checkErrorBody(boolean checkErrorBody) {
         this.checkErrorBody = checkErrorBody;
+        return this;
+    }
+
+    public S3Request timeoutMillis(int timeoutMillis) {
+        this.timeoutMillis = timeoutMillis;
         return this;
     }
 

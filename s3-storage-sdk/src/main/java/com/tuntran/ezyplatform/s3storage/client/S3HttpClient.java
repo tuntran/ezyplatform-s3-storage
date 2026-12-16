@@ -24,6 +24,8 @@ public class S3HttpClient {
 
     public static final String DEFAULT_REGION = "us-east-1";
     public static final String HEADER_BUCKET_REGION = "x-amz-bucket-region";
+    public static final int REGION_LOOKUP_TIMEOUT_MILLIS = 3000;
+    public static final long REGION_LOOKUP_RETRY_MILLIS = 10000L;
 
     private final HttpClient httpClient;
     private final S3Endpoint endpoint;
@@ -31,7 +33,10 @@ public class S3HttpClient {
     private final String configuredRegion;
     private final int connectTimeoutMillis;
     private final int readTimeoutMillis;
+    private final Object regionLock = new Object();
     private volatile String detectedRegion;
+    private long regionLookupFailedAt;
+    private String regionLookupFailure;
 
     public S3HttpClient(
         HttpClient httpClient,
@@ -101,17 +106,40 @@ public class S3HttpClient {
             return configuredRegion;
         }
         String answer = detectedRegion;
-        if (answer == null) {
-            answer = lookupRegion();
-            detectedRegion = answer;
+        if (answer != null) {
+            return answer;
         }
-        return answer;
+        synchronized (regionLock) {
+            answer = detectedRegion;
+            if (answer != null) {
+                return answer;
+            }
+            long now = System.currentTimeMillis();
+            if (regionLookupFailure != null
+                && now - regionLookupFailedAt < REGION_LOOKUP_RETRY_MILLIS) {
+                throw new IOException(
+                    "can not look up region of bucket just now: " + regionLookupFailure
+                );
+            }
+            try {
+                answer = lookupRegion();
+            } catch (IOException e) {
+                regionLookupFailedAt = now;
+                regionLookupFailure = e.getMessage();
+                throw e;
+            }
+            regionLookupFailure = null;
+            detectedRegion = answer;
+            return answer;
+        }
     }
 
     private String lookupRegion() throws IOException {
         try {
             S3Response response = send(
-                new S3Request(HttpMethod.GET, null).query("location", ""),
+                new S3Request(HttpMethod.GET, null)
+                    .query("location", "")
+                    .timeoutMillis(REGION_LOOKUP_TIMEOUT_MILLIS),
                 DEFAULT_REGION
             );
             String location = S3Xml.parseLocationConstraint(response.getBody());
@@ -138,25 +166,7 @@ public class S3HttpClient {
         }
         Map<String, String> headers = signedHeaders(request, payloadHash, region);
         String url = endpoint.url(request.getKey(), request.queryString());
-        ResponseEntity entity;
-        try {
-            if (request.getMethod() == HttpMethod.PUT) {
-                entity = httpClient.upload(newUploadRequest(request, url, headers));
-            } else {
-                entity = httpClient.request(
-                    request.getMethod(),
-                    url,
-                    RequestEntity.builder().headers(headers).build(),
-                    new StringResponseTypes(),
-                    connectTimeoutMillis,
-                    readTimeoutMillis
-                );
-            }
-        } catch (IOException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new IOException(e.getMessage(), e);
-        }
+        ResponseEntity entity = sendToServer(request, url, headers);
         Object body = entity.getBody();
         S3Response response = new S3Response(
             entity.getStatus(),
@@ -184,18 +194,49 @@ public class S3HttpClient {
         return response;
     }
 
-    private UploadRequest newUploadRequest(
+    private ResponseEntity sendToServer(
         S3Request request,
         String url,
         Map<String, String> headers
+    ) throws IOException {
+        int timeout = request.getTimeoutMillis();
+        int connectTimeout = timeout > 0 ? timeout : connectTimeoutMillis;
+        int readTimeout = timeout > 0 ? timeout : readTimeoutMillis;
+        try {
+            if (request.getMethod() == HttpMethod.PUT) {
+                return httpClient.upload(
+                    newUploadRequest(request, url, headers, connectTimeout, readTimeout)
+                );
+            }
+            return httpClient.request(
+                request.getMethod(),
+                url,
+                RequestEntity.builder().headers(headers).build(),
+                new StringResponseTypes(),
+                connectTimeout,
+                readTimeout
+            );
+        } catch (IOException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IOException(e.getMessage(), e);
+        }
+    }
+
+    private UploadRequest newUploadRequest(
+        S3Request request,
+        String url,
+        Map<String, String> headers,
+        int connectTimeout,
+        int readTimeout
     ) {
         UploadRequest uploadRequest = new UploadRequest()
             .setURL(url)
             .setMethod(HttpMethod.PUT)
             .setMultipart(false)
             .setHeaders(toMultiValueMap(headers))
-            .setConnectTimeout(connectTimeoutMillis)
-            .setReadTimeout(readTimeoutMillis)
+            .setConnectTimeout(connectTimeout)
+            .setReadTimeout(readTimeout)
             .setResponseType(String.class);
         if (request.getFile() != null) {
             return uploadRequest

@@ -20,7 +20,7 @@ Opening a private file without the signature is refused by the storage service.
 
 # Prepare the public/ folder
 
-When `<prefix>/public/` is readable without signing in, public files are served by direct links that browsers and CDNs can cache. From version 1.0.2, when it is not readable (for example on Cloudflare R2), public files are still shown through signed links that expire and are not cached by a CDN; versions before 1.0.2 could not show them. So you only need to open `public/` if you want direct, cacheable links. The **Public access** card shows this folder and the **Anonymous read** status. The plugin remembers the result of the check for 5 minutes, so after you change access in your provider's console the website can take up to 5 minutes to switch.
+When `<prefix>/public/` is readable without signing in, public files are served by direct links that browsers and CDNs can cache. From version 1.0.2, when it is not readable (for example on Cloudflare R2), public files are still shown through signed links that expire and are not cached by a CDN; versions before 1.0.2 could not show them. So you only need to open `public/` if you want direct, cacheable links. The **Public access** card shows this folder and the **Anonymous read** status. The website runs the check on a background thread and remembers a definite result for 5 minutes (if a check cannot reach a conclusion it retries after 1 minute and keeps the old result meanwhile); until there is a result, it uses direct links when a Public base URL is set and signed links otherwise. After you change access in your provider's console the website can take up to 5 minutes to switch.
 
 ![Public access card (Vietnamese interface)](media/s3-storage-public-readable.png)
 

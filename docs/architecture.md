@@ -148,9 +148,16 @@ The requested name selects the main key or an extra key (`original_*`, kept
 `replaced_*`). The public URL is used only when the media is anonymously
 readable, the key is under the current `<prefix>/public/` and `public/` has been
 verified as readable without credentials (`S3StorageClient.canServePublicUrl()`,
-which remembers the result of the anonymous probe for 5 minutes, or 1 minute when
-the probe fails; concurrent requests do not wait for the probe and use a presigned
-URL). When `public/` is not readable, such as on Cloudflare R2, a public media gets a
+which runs the anonymous probe on a background daemon thread, one probe at a time
+per client, so no download request waits for it). The probe has three outcomes:
+readable (200 with the expected content), refused (a 3xx or 4xx answer, or 200 with
+other content; R2 answers 400 to an unsigned link) and unknown (network error,
+timeout, 5xx, 429, or a failure to write the probe object). A readable or refused
+result is remembered for 5 minutes and is kept while the probe runs again and when
+the new probe is unknown; an unknown probe is retried after 1 minute. While there
+is no readable or refused result yet, the public URL is used when a Public base URL
+is set (as in 1.0.1) and a presigned URL otherwise. The probe requests use a 3
+second timeout and the probe object is removed even if its write timed out. When `public/` is not readable, such as on Cloudflare R2, a public media gets a
 presigned URL with `private, no-store`, so a CDN does not cache it; this is the
 behaviour from 1.0.2. A presigned URL is
 never issued for a key outside the current `<prefix>/private/` of a media that

@@ -20,7 +20,7 @@ Mở tệp riêng tư mà không có chữ ký thì dịch vụ lưu trữ từ 
 
 # Chuẩn bị thư mục public/
 
-Khi `<tiền tố>/public/` đọc được mà không cần đăng nhập, tệp công khai được phục vụ bằng link trực tiếp mà trình duyệt và CDN cache được. Từ bản 1.0.2, khi thư mục này không đọc được (ví dụ trên Cloudflare R2), tệp công khai vẫn xem được qua link có ký, có hạn và CDN không cache; các bản trước 1.0.2 không hiển thị được. Vì vậy bạn chỉ cần mở `public/` nếu muốn link trực tiếp, cache được. Thẻ **Truy cập công khai** hiện thư mục này và trạng thái **Đọc ẩn danh**. Plugin nhớ kết quả kiểm tra 5 phút, nên sau khi bạn đổi quyền ở trang quản lý của nhà cung cấp, website có thể mất tối đa 5 phút mới chuyển.
+Khi `<tiền tố>/public/` đọc được mà không cần đăng nhập, tệp công khai được phục vụ bằng link trực tiếp mà trình duyệt và CDN cache được. Từ bản 1.0.2, khi thư mục này không đọc được (ví dụ trên Cloudflare R2), tệp công khai vẫn xem được qua link có ký, có hạn và CDN không cache; các bản trước 1.0.2 không hiển thị được. Vì vậy bạn chỉ cần mở `public/` nếu muốn link trực tiếp, cache được. Thẻ **Truy cập công khai** hiện thư mục này và trạng thái **Đọc ẩn danh**. Website kiểm tra ở luồng nền và nhớ kết quả dứt khoát 5 phút (không kết luận được thì thử lại sau 1 phút, trong lúc đó giữ kết quả cũ); khi chưa có kết quả, có Public base URL thì dùng link trực tiếp, không có thì dùng link có ký. Sau khi bạn đổi quyền ở trang quản lý của nhà cung cấp, website có thể mất tối đa 5 phút mới chuyển.
 
 ![Thẻ Truy cập công khai](media/s3-storage-public-readable.png)
 

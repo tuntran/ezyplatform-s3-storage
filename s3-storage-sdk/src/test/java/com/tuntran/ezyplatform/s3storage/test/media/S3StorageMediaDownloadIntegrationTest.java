@@ -101,6 +101,7 @@ public class S3StorageMediaDownloadIntegrationTest {
     @Test(dependsOnMethods = "publicMediaWithClosedPublicPrefixRedirectsToSignedUrlTest")
     public void publicMediaWithOpenPublicPrefixRedirectsToUnsignedUrlTest() throws Exception {
         try (S3StorageClient remembering = newClient(null)) {
+            assertFalse(remembering.isPublicPrefixReadable());
             assertTrue(download(remembering).location.contains("X-Amz-Signature="));
             writerClient.makePublicPrefixReadable();
 
@@ -110,6 +111,7 @@ public class S3StorageMediaDownloadIntegrationTest {
             assertEquals(remembered.cacheControl, "private, no-store");
         }
         try (S3StorageClient client = newClient(null)) {
+            assertTrue(client.isPublicPrefixReadable());
             Redirect redirect = download(client);
 
             assertFalse(redirect.location.contains("X-Amz-Signature="), redirect.location);
@@ -120,6 +122,24 @@ public class S3StorageMediaDownloadIntegrationTest {
     }
 
     @Test(dependsOnMethods = "publicMediaWithOpenPublicPrefixRedirectsToUnsignedUrlTest")
+    public void publicMediaSwitchesToUnsignedUrlAfterBackgroundCheckTest() throws Exception {
+        try (S3StorageClient client = newClient(null)) {
+            assertTrue(download(client).location.contains("X-Amz-Signature="));
+
+            Redirect redirect = download(client);
+            long deadline = System.currentTimeMillis() + 15000;
+            while (redirect.location.contains("X-Amz-Signature=")
+                && System.currentTimeMillis() < deadline) {
+                Thread.sleep(50);
+                redirect = download(client);
+            }
+
+            assertFalse(redirect.location.contains("X-Amz-Signature="), redirect.location);
+            assertEquals(redirect.cacheControl, "public, no-cache");
+        }
+    }
+
+    @Test(dependsOnMethods = "publicMediaSwitchesToUnsignedUrlAfterBackgroundCheckTest")
     public void publicMediaWithOpenPublicPrefixKeepsPublicBaseUrlTest() throws Exception {
         String baseUrl = ENDPOINT + "/" + bucket;
         try (S3StorageClient client = newClient(baseUrl)) {

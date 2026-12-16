@@ -122,10 +122,14 @@ and its **Anonymous read** status:
 
 The status uses the saved settings. Click **Check again** after changing them.
 
-The plugin remembers the result of this check for 5 minutes (1 minute when the
-check itself fails). If you open or close anonymous read on `public/` in the
-provider console, the website can take up to 5 minutes to switch between direct
-links and signed links; no media is lost in between.
+The website runs this check on a background thread, so no download request waits
+for it. A definite result (readable or refused) is remembered for 5 minutes and is
+still used while the check runs again; if the new check cannot reach a conclusion
+(network error, timeout, 5xx), the plugin keeps the old result and tries again after
+1 minute. While there is no result yet, direct links are used when a Public base URL
+is set and signed links otherwise. If you open or close anonymous read on `public/`
+in the provider console, the website can take up to 5 minutes to switch between
+direct links and signed links; no media is lost in between.
 
 **Make public/ readable** asks for confirmation, then changes the bucket policy:
 
