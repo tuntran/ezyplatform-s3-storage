@@ -198,6 +198,24 @@ class Sync:
     def doc_url(self, slug):
         return "%s/market/items/%s/docs/%s" % (BASE, self.slug, slug)
 
+    def doc_titles(self, doc):
+        if "folder" not in doc:
+            return set()
+        path = os.path.join(self.root, "marketplace", doc["folder"], "meta.json")
+        with open(path, encoding="utf-8") as handle:
+            return set(json.load(handle)["titles"].values())
+
+    def find_live(self, items, titles, label):
+        found = [
+            d for d in items if d.get("status") != RETIRED_STATUS and d.get("title") in titles
+        ]
+        if len(found) > 1:
+            raise SyncError(
+                "doc %s matches %d live market docs (%s); archive or rename the extra ones"
+                % (label, len(found), ", ".join("%s #%s" % (d.get("slug"), d.get("id")) for d in found))
+            )
+        return found[0] if found else None
+
     def doc_sources(self, doc):
         if "folder" not in doc:
             return doc["file"], None, doc["file"], None
@@ -275,10 +293,7 @@ class Sync:
     def sync_docs(self):
         listed = list(self.market.pages("/api/v1/account/projects/%d/docs" % self.project_id))
         existing = {d["slug"]: d for d in listed}
-        by_title = {}
-        for item in listed:
-            by_title.setdefault(item["title"], item)
-        first = by_title.get(self.doc_sources(DOCS[0])[1])
+        first = self.find_live(listed, self.doc_titles(DOCS[0]), DOCS[0]["folder"])
         if first:
             for guide in GUIDE_FILES:
                 self.doc_links[guide] = first["slug"]
@@ -298,13 +313,22 @@ class Sync:
                 "priority": doc["priority"],
             }
             label = doc.get("slug") or doc["folder"]
-            current = existing.get(doc["slug"]) if "slug" in doc else by_title.get(title)
+            titles = self.doc_titles(doc) | {title, lang_title}
+            if "slug" in doc:
+                current = existing.get(doc["slug"])
+            else:
+                current = self.find_live(listed, titles, label)
             if not current:
                 self.record("create doc %s (%s)" % (label, file))
                 if not self.dry_run:
                     self.market.request("POST", "/api/v1/account/projects/%d/docs/create" % self.project_id, body)
-                    created = list(self.market.pages("/api/v1/account/projects/%d/docs" % self.project_id))
-                    current = next((d for d in created if d["title"] == title), None)
+                    known = {d["id"] for d in listed}
+                    created = [
+                        d
+                        for d in self.market.pages("/api/v1/account/projects/%d/docs" % self.project_id)
+                        if d["id"] not in known
+                    ]
+                    current = self.find_live(created, titles, label)
                     if current is None:
                         raise SyncError("created doc %s was not found in the doc list" % label)
                 else:
@@ -313,9 +337,10 @@ class Sync:
                 doc_id = current["id"]
                 old_title, old_content = self.fetch_doc(doc_id, "")
                 reasons = []
-                if old_content != content:
+                title_ok = old_title in titles
+                if old_content not in (content, lang_content):
                     reasons.append("content")
-                if old_title != title:
+                if not title_ok:
                     reasons.append("title")
                 if current.get("status") != DOC_STATUS:
                     reasons.append("status")
@@ -328,7 +353,7 @@ class Sync:
                     if "content" in reasons:
                         self.show_diff(label, old_content, content)
                     if not self.dry_run:
-                        self.put_doc(doc_id, body)
+                        self.put_doc(doc_id, dict(body, title=old_title if title_ok else title))
             if doc is DOCS[0]:
                 for guide in GUIDE_FILES:
                     self.doc_links[guide] = current["slug"]
