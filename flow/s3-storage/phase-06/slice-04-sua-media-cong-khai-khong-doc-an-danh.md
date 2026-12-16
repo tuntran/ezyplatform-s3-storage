@@ -2,7 +2,7 @@
 kind: slice
 id: s3-storage.p06.s04
 title: Sửa media công khai trên kho không cho đọc ẩn danh (1.0.2)
-status: review               # todo | doing | review | done | blocked | dropped
+status: done    # todo | doing | review | done | blocked | dropped
 depends_on: [s3-storage.p06.s03]   # phải xong trước
 related: []      # liên quan, không chặn
 tags: []
@@ -34,7 +34,7 @@ Chạy `S3StorageMediaDownloadIntegrationTest` (cần MinIO local: `docker compo
 - [x] Kết quả kiểm được nhớ; không kiểm mỗi lượt tải.
 - [x] Chữ trạng thái "Không đọc được" và hướng dẫn trên trang admin đúng với hành vi mới, đủ vi và en; không đổi điều kiện chặn bật khi `private/` bị lộ.
 - [x] Unit test cho từng mục; integration test MinIO ở hai trạng thái; `mvn -B verify` xanh; `scripts/e2e-external.sh` chạy với MinIO local.
-- [ ] Check của PR #14 xanh (chờ sau khi push).
+- [x] Check `verify` của PR #14 xanh trên commit `254a156` và `1c15580`.
 
 ## Đã làm
 Ngày 16/12/2026:
