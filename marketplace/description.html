@@ -18,7 +18,7 @@
 <li>Quyền admin <code>settings_management</code> để mở trang cài đặt.</li>
 </ul>
 <h3>Tương thích</h3>
-<p>Đã kiểm thử với MinIO. Các dịch vụ tương thích S3 khác như AWS S3, Cloudflare R2, Wasabi dự kiến hoạt động được nhưng chưa được kiểm thử.</p>
+<p>Đã kiểm thử với MinIO và Cloudflare R2 (lớp client S3 của plugin, ngày 16/12/2026). Cloudflare R2 không hỗ trợ bucket policy nên nút mở quyền đọc <code>public/</code> không dùng được với R2; muốn có link công khai thì dùng tên miền tuỳ chỉnh hoặc r2.dev cùng URL công khai, xem hướng dẫn kết nối. Chưa kiểm thử trang cài đặt và luồng upload trong EzyPlatform với R2 thật. AWS S3 và Wasabi dự kiến hoạt động được nhưng chưa được kiểm thử.</p>
 <h3>Giới hạn</h3>
 <ul>
 <li>Không upload trực tiếp từ trình duyệt lên S3 (presigned PUT); file luôn đi qua máy chủ EzyPlatform.</li>
@@ -48,7 +48,7 @@
 <li>The <code>settings_management</code> admin permission to open the settings page.</li>
 </ul>
 <h3>Compatibility</h3>
-<p>Tested with MinIO. Other S3-compatible services such as AWS S3, Cloudflare R2 and Wasabi are expected to work but have not been tested.</p>
+<p>Tested with MinIO and Cloudflare R2 (the plugin's S3 client layer, on 16 December 2026). Cloudflare R2 does not support bucket policies, so the button that makes <code>public/</code> readable does not work with R2; for public links use a custom domain or r2.dev together with the public base URL, see the connection guide. The settings page and the upload flow inside EzyPlatform have not been tested with real R2. AWS S3 and Wasabi are expected to work but have not been tested.</p>
 <h3>Limitations</h3>
 <ul>
 <li>No direct browser-to-S3 uploads (presigned PUT); files go through the EzyPlatform server.</li>

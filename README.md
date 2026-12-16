@@ -17,7 +17,8 @@ short-lived signed link, and only to people allowed to see them.
 - EzyPlatform 1.6.x built on EzyPlatform SDK 0.0.2 (tested on 1.6.3).
 - Java 8.
 - An S3-compatible bucket, plus an access key and secret key that can read,
-  write and delete objects in it. Only MinIO has been tested.
+  write and delete objects in it. MinIO and Cloudflare R2 have been tested; AWS S3 and
+  Wasabi have not. R2 has no bucket policy, see the user guide.
 
 ### Install
 
@@ -148,7 +149,8 @@ có thời hạn, và chỉ cho người có quyền xem.
 - EzyPlatform 1.6.x dựng trên EzyPlatform SDK 0.0.2 (đã thử trên 1.6.3).
 - Java 8.
 - Một bucket tương thích S3, cùng access key và secret key có quyền đọc, ghi và
-  xoá object trong bucket đó. Mới chỉ thử với MinIO.
+  xoá object trong bucket đó. Đã thử với MinIO và Cloudflare R2; AWS S3 và Wasabi chưa thử. R2 không có bucket
+  policy, xem hướng dẫn sử dụng.
 
 ### Cài đặt
 

@@ -20,6 +20,8 @@ Chủ nhân quyết định: kiểm plugin với Cloudflare R2 thật trước, 
 
 ## Đã làm
 - Lát 6.1: bộ e2e endpoint ngoài, chốt an toàn, test bucket policy bị từ chối, chạy thử với MinIO local (xem file lát).
+- Lát 6.2: chạy e2e với R2 thật ngày 16/12/2026, đạt (10 đạt, 0 trượt, 4 bỏ qua); R2 không hỗ trợ bucket policy.
+- Lát 6.3 (phần tài liệu): README, `docs/`, `marketplace/` đã cập nhật theo kết quả R2; còn chờ merge PR #14 và đăng 1.0.1.
 
 ## Còn thiếu / rủi ro
 - Tag `v1.0.1` đã có trên commit `d4ad0e4`; KHÔNG dời tag.

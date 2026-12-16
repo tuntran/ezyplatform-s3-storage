@@ -29,7 +29,8 @@ trang.
 - Tạo access key cho plugin. Plugin dùng các thao tác S3 sau: kiểm tra bucket
   tồn tại, ghi, sao chép, đọc thông tin và xoá object, và ký link tải. Nút
   **Mở quyền đọc public/** cần thêm quyền đọc và ghi bucket policy; bỏ quyền này
-  nếu bạn tự quản lý policy.
+  nếu bạn tự quản lý policy. Cloudflare R2 không hỗ trợ bucket policy nên nút này
+  không dùng được với R2, xem [Cloudflare R2](#cloudflare-r2).
 - Trang cài đặt nằm ở **S3 Storage > Cài đặt** trong menu admin, và cần quyền
   admin `settings_management`.
 
@@ -117,9 +118,11 @@ Trạng thái dùng cài đặt đã lưu. Bấm **Kiểm tra lại** sau khi đ
 
 ![Hộp xác nhận](screenshots/e2e/05-make-public-confirm-dialog.png)
 
-Nếu nhà cung cấp không hỗ trợ bucket policy, hoặc chặn policy công khai (ví dụ
-Block Public Access của AWS S3), hãy mở quyền đọc cho `<tiền tố>/public/` trong
-trang quản trị của nhà cung cấp, hoặc phục vụ thư mục này qua CDN.
+Nếu nhà cung cấp không hỗ trợ bucket policy (Cloudflare R2 là trường hợp đã
+kiểm: trả `501 NotImplemented`), hoặc chặn policy công khai (ví dụ Block Public
+Access của AWS S3), hãy mở quyền đọc cho `<tiền tố>/public/` trong trang quản
+trị của nhà cung cấp, hoặc phục vụ thư mục này qua CDN. Với R2 xem
+[Cloudflare R2](#cloudflare-r2).
 
 ## Bật và tắt
 
@@ -354,15 +357,50 @@ Mỗi file được tải lên S3 trong một yêu cầu duy nhất nên một f
 
 ## Ví dụ endpoint
 
-Mới chỉ thử với MinIO. Các dòng còn lại chỉ là điểm khởi đầu; hãy đối chiếu tài
-liệu của nhà cung cấp.
+Đã thử với MinIO và Cloudflare R2. AWS S3 và Wasabi chưa thử, hai dòng đó chỉ là
+điểm khởi đầu; hãy đối chiếu tài liệu của nhà cung cấp.
 
 | Dịch vụ | Endpoint | Region | Path-style | Ghi chú |
 |---|---|---|---|---|
 | MinIO (`docker-compose.yml` của repo này) | `http://127.0.0.1:9100` | để trống hoặc `us-east-1` | Bật | Đã thử. Console ở `http://127.0.0.1:9101`. |
 | AWS S3 (chưa thử) | `https://s3.<region>.amazonaws.com` | region của bucket, ví dụ `ap-southeast-1` | Tắt | Block Public Access phải cho phép bucket policy công khai thì thao tác mở quyền đọc mới chạy. |
-| Cloudflare R2 (chưa thử) | `https://<account-id>.r2.cloudflarestorage.com` | `auto` | Bật | R2 có thể không hỗ trợ bucket policy. Nếu thay vào đó bạn mở công khai cả bucket thì mọi object đều công khai, kể cả `private/`. |
+| Cloudflare R2 (đã thử) | `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` | `auto` | Bật | R2 không hỗ trợ bucket policy nên nút **Mở quyền đọc public/** không dùng được. Xem [Cloudflare R2](#cloudflare-r2). |
 | Wasabi (chưa thử) | `https://s3.<region>.wasabisys.com` | region của bucket | Bật | Có thể phải bật quyền truy cập công khai cho tài khoản. |
+
+### Cloudflare R2
+
+Ngày 16/12/2026 lớp client S3 của plugin đã được thử với Cloudflare R2 thật
+(region `auto`, path-style): kiểm tra kết nối, upload, tải về, xoá, liệt kê phân
+trang, key có ký tự đặc biệt, link ký (presigned) dùng được và hết hạn đúng, sai
+secret bị từ chối. Chưa thử trang cài đặt và luồng upload trong EzyPlatform với R2
+thật.
+
+Cấu hình:
+
+- **Endpoint**: `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`, thay
+  `<ACCOUNT_ID>` bằng account ID của bạn.
+- **Region**: `auto`. **Truy cập kiểu path-style**: bật.
+- **Access key**: tạo API token R2 chỉ cấp quyền cho đúng một bucket (bucket của
+  plugin), quyền đọc và ghi object.
+
+Link công khai trên R2:
+
+- R2 trả `501 NotImplemented` khi plugin đọc bucket policy, và plugin dừng ở đó,
+  không gửi lệnh ghi policy. Nút **Mở quyền đọc public/** vì vậy không dùng được
+  với R2. Trang báo dịch vụ không hỗ trợ và trạng thái đọc ẩn danh là **Không đọc
+  được**; hành vi báo này mới chỉ thử với một server giả, chưa thử qua trang cài đặt
+  với R2 thật.
+- Muốn có link công khai, gắn tên miền tuỳ chỉnh hoặc bật `r2.dev` cho bucket rồi
+  điền địa chỉ đó vào **URL công khai hoặc CDN**.
+- Cả tên miền tuỳ chỉnh lẫn `r2.dev` mở cả bucket, không giới hạn theo thư mục. Plugin
+  ghi một object thử vào `private/` rồi tải nó qua URL công khai; nếu tải được, trạng
+  thái là **Media riêng tư bị lộ** và plugin không bật được (công tắc báo lỗi; khi đã
+  bật, lưu thay đổi kết nối cũng bị chặn). Vậy với tên miền hoặc `r2.dev` mở cả
+  bucket, plugin không bật được: đúng như thiết kế, vì mở như vậy làm lộ media riêng
+  tư, media hạn chế và media trả phí.
+- Chỉ bật plugin khi phía Cloudflare chỉ cho đọc ẩn danh `<tiền tố>/public/`, còn
+  `private/` bị chặn. Cách chặn đó nằm ngoài plugin và chưa được thử trong dự án này.
+  Hãy bấm **Kiểm tra lại**: chỉ khi trạng thái là **Đọc được** mới bật plugin.
 
 ## Xử lý sự cố
 

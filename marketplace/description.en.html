@@ -18,7 +18,7 @@
 <li>The <code>settings_management</code> admin permission to open the settings page.</li>
 </ul>
 <h3>Compatibility</h3>
-<p>Tested with MinIO. Other S3-compatible services such as AWS S3, Cloudflare R2 and Wasabi are expected to work but have not been tested.</p>
+<p>Tested with MinIO and Cloudflare R2 (the plugin's S3 client layer, on 16 December 2026). Cloudflare R2 does not support bucket policies, so the button that makes <code>public/</code> readable does not work with R2; for public links use a custom domain or r2.dev together with the public base URL, see the connection guide. The settings page and the upload flow inside EzyPlatform have not been tested with real R2. AWS S3 and Wasabi are expected to work but have not been tested.</p>
 <h3>Limitations</h3>
 <ul>
 <li>No direct browser-to-S3 uploads (presigned PUT); files go through the EzyPlatform server.</li>

@@ -411,4 +411,5 @@ expects `PRIVATE_EXPOSED`, and restores the saved policy (also at exit).
 Known gaps: the web module only has a unit test for its access predicate wiring
 (its other classes are thin and are covered by the end-to-end script); the admin
 settings API controller is covered by the end-to-end script rather than unit
-tests; real AWS, R2 and Wasabi are not tested.
+tests; real AWS S3 and Wasabi are not tested. Cloudflare R2 was tested on 16 December 2026 at
+the S3 client layer only (not the settings page or the upload flow in EzyPlatform).

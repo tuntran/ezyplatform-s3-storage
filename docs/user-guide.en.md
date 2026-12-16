@@ -30,6 +30,8 @@ administrators.
   bucket exists, put, copy, read the metadata of, and delete objects, and sign
   download links. The **Make public/ readable** button also reads and writes the
   bucket policy; skip that permission if you manage the policy yourself.
+  Cloudflare R2 does not support bucket policies, so the button does not work
+  with R2, see [Cloudflare R2](#cloudflare-r2).
 - The settings page is under **S3 Storage > Settings** in the admin menu. It
   needs the `settings_management` admin permission.
 
@@ -120,9 +122,10 @@ The status uses the saved settings. Click **Check again** after changing them.
 
 ![Confirm dialog](screenshots/e2e/05-make-public-confirm-dialog.png)
 
-If your provider has no bucket policies, or blocks public policies (for example
-AWS S3 Block Public Access), make `<prefix>/public/` readable in the provider's
-console instead, or serve it through a CDN.
+If your provider has no bucket policies (Cloudflare R2 is a tested case: it
+answers `501 NotImplemented`), or blocks public policies (for example AWS S3
+Block Public Access), make `<prefix>/public/` readable in the provider's console
+instead, or serve it through a CDN. For R2 see [Cloudflare R2](#cloudflare-r2).
 
 ## Enable and disable
 
@@ -365,15 +368,53 @@ Each file is uploaded to S3 in a single request, so one file can be at most
 
 ## Example endpoints
 
-Only MinIO was tested. The other rows are starting points; check your
-provider's documentation.
+MinIO and Cloudflare R2 were tested. AWS S3 and Wasabi were not, so those two
+rows are only starting points; check your provider's documentation.
 
 | Service | Endpoint | Region | Path-style | Notes |
 |---|---|---|---|---|
 | MinIO (this repository's `docker-compose.yml`) | `http://127.0.0.1:9100` | blank or `us-east-1` | On | Tested. Console at `http://127.0.0.1:9101`. |
 | AWS S3 (not tested) | `https://s3.<region>.amazonaws.com` | the bucket region, for example `ap-southeast-1` | Off | Block Public Access must allow a public bucket policy for the public-read action. |
-| Cloudflare R2 (not tested) | `https://<account-id>.r2.cloudflarestorage.com` | `auto` | On | R2 may not support bucket policies. If you make the bucket public instead, every object becomes public, including `private/`. |
+| Cloudflare R2 (tested) | `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` | `auto` | On | R2 does not support bucket policies, so the **Make public/ readable** button does not work. See [Cloudflare R2](#cloudflare-r2). |
 | Wasabi (not tested) | `https://s3.<region>.wasabisys.com` | the bucket region | On | Public access may need to be enabled on the account. |
+
+### Cloudflare R2
+
+On 16 December 2026 the plugin's S3 client layer was tested against real
+Cloudflare R2 (region `auto`, path-style): connection check, upload, download,
+delete, paginated listing, keys with special characters, presigned URLs that work
+and expire on time, and a wrong secret being rejected. The settings page and the
+upload flow inside EzyPlatform have not been tested with real R2.
+
+Configuration:
+
+- **Endpoint**: `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`, replacing
+  `<ACCOUNT_ID>` with your account ID.
+- **Region**: `auto`. **Path-style access**: on.
+- **Access key**: create an R2 API token scoped to the single bucket the plugin
+  uses, with object read and write permission.
+
+Public links on R2:
+
+- R2 answers `501 NotImplemented` when the plugin reads the bucket policy, and the
+  plugin stops there without sending any policy write. The **Make public/
+  readable** button therefore does not work with R2. The page reports that the
+  service does not support it and the anonymous read status is **Not readable**;
+  this reporting has only been tested against a fake server, not through the
+  settings page with real R2.
+- To get public links, attach a custom domain or enable `r2.dev` on the bucket,
+  then enter that address in **Public or CDN base URL**.
+- A custom domain and `r2.dev` both open the whole bucket, not a folder. The plugin
+  writes a probe object under `private/` and downloads it through the public URL;
+  if that works the status is **Private media exposed** and the plugin cannot be
+  enabled (the switch reports an error; once enabled, saving a connection change is
+  also blocked). So with a custom domain or `r2.dev` that opens the whole bucket
+  the plugin cannot be enabled. This is by design, because that setup would expose
+  private, restricted and paid media.
+- Enable the plugin only when Cloudflare lets anonymous visitors read
+  `<prefix>/public/` and blocks `private/`. How to block it is outside the plugin
+  and has not been tested in this project. Click **Check again**: enable the plugin
+  only when the status is **Readable**.
 
 ## Troubleshooting
 
