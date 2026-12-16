@@ -2,7 +2,7 @@
 kind: slice
 id: s3-storage.p06.s03
 title: Cập nhật tài liệu theo kết quả R2 và đăng 1.0.1
-status: doing               # todo | doing | review | done | blocked | dropped
+status: done                # todo | doing | review | done | blocked | dropped
 depends_on: [s3-storage.p06.s02]   # phải xong trước
 related: []      # liên quan, không chặn
 tags: []
@@ -26,8 +26,8 @@ Cập nhật README, `docs/` và `marketplace/` theo kết quả chạy R2 (R2 k
 
 ## Done means
 - [x] README, `docs/`, `marketplace/` nêu R2 (region `auto`, path-style, endpoint theo account, cách mở public), khớp kết quả lát 6.2.
-- [ ] `flowboard check flow` sạch; PR merge.
-- [ ] 1.0.1 đã đăng và công khai (hoặc chủ nhân chọn số phiên bản khác nếu có sửa code).
+- [x] Phần tài liệu xong (README, `docs/`, `marketplace/` khớp kết quả R2).
+- [~] Đăng 1.0.1: bỏ theo quyết định của chủ nhân ngày 16/12/2026 (xem dưới). Merge PR, review và đăng chuyển sang lát 06.
 
 ## Đã làm
 Ngày 16/12/2026, phần tài liệu (PR #14, nhánh `tuntran/s3-r2-e2e`), chưa merge, chưa đăng:
@@ -37,11 +37,14 @@ Ngày 16/12/2026, phần tài liệu (PR #14, nhánh `tuntran/s3-r2-e2e`), chưa
 - `notes-1.0.1.txt`: bỏ câu "nhẹ hơn / giảm dung lượng" (bản 1.0.0 trên chợ đã không còn MinIO SDK); ghi cùng code plugin với 1.0.0, khớp số phiên bản với repo, đã test với R2.
 - `python3 -I .github/scripts/market-sync.py --dry-run` chạy được, chỉ đọc, thấy đúng các thay đổi mô tả và tài liệu ở trên.
 
-## Cách đăng sau khi merge (chủ nhân duyệt)
+## Quyết định ngày 16/12/2026
+Chủ nhân quyết định: không đăng 1.0.1; sửa lỗi media công khai trên kho không đọc ẩn danh trước (lát 04) và phát hành 1.0.2. Tag `v1.0.1` giữ nguyên ở `d4ad0e4`. Phần đăng, merge PR #14 và cập nhật tài liệu cho 1.0.2 chuyển sang lát 06. Lát này chỉ còn là bản ghi phần tài liệu theo kết quả R2.
+
+## Cách đăng (không còn áp dụng cho 1.0.1)
 Sau khi merge PR #14, chạy workflow `market-publish` với `mode=publish` từ `main` để dùng ghi chú và tài liệu mới. Code plugin trên `main` giống hệt tag `v1.0.1` (tag không dời). Đăng chợ là việc công khai, chỉ làm khi chủ nhân xác nhận.
 
 ## Còn thiếu / rủi ro
-- Còn chờ: chủ nhân duyệt và merge PR #14, rồi đăng 1.0.1 (chưa làm). Lát chưa `done` cho tới khi 1.0.1 công khai trên chợ.
+- Không còn gì ở lát này; việc đăng đã chuyển sang lát 06 cho bản 1.0.2.
 
 ## Bằng chứng
-- PR #14: https://github.com/tuntran/ezyplatform-s3-storage/pull/14. Trang chợ: chờ đăng.
+- PR #14: https://github.com/tuntran/ezyplatform-s3-storage/pull/14. Không đăng 1.0.1.

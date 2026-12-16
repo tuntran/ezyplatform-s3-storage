@@ -1,7 +1,7 @@
 ---
 kind: phase
 id: s3-storage.p06
-title: Kiểm với Cloudflare R2 và đăng 1.0.1
+title: Kiểm với Cloudflare R2, sửa media công khai và đăng 1.0.2
 status: todo                # thường để công cụ tự tính từ các lát
 depends_on: []
 related: []
@@ -11,21 +11,23 @@ updated: 2026-12-16
 ---
 
 ## Tóm tắt
-Chủ nhân quyết định: kiểm plugin với Cloudflare R2 thật trước, đạt rồi mới đăng 1.0.1 lên chợ. Phase gồm ba lát: chuẩn bị bộ e2e chạy được với endpoint ngoài (không cần key), chạy với R2 thật (chờ bucket và key của chủ nhân), rồi cập nhật tài liệu theo kết quả và đăng 1.0.1.
+Chủ nhân quyết định: kiểm plugin với Cloudflare R2 thật trước. Ngày 16/12/2026, sau khi lát 6.2 đạt và đọc code, chủ nhân quyết định đổi hướng: không đăng 1.0.1, sửa lỗi media công khai trên kho không cho đọc ẩn danh (như R2) trước rồi phát hành 1.0.2; tag `v1.0.1` giữ nguyên. Phase gồm sáu lát: bộ e2e endpoint ngoài (6.1), chạy với R2 thật (6.2), tài liệu theo kết quả R2 (6.3, phần đăng 1.0.1 bỏ), sửa lỗi redirect media công khai (6.4), chạy 1.0.2 trong EzyPlatform với R2 thật (6.5), review, tài liệu và đăng 1.0.2 (6.6).
 
 ## Done means
 - E2E chạy được với endpoint ngoài (R2) và đạt; kết luận rõ về bucket policy trên R2 và hành vi của plugin.
 - README, `docs/`, `marketplace/` khớp kết quả R2.
-- Bản 1.0.1 đã đăng và công khai trên chợ (nếu không phải sửa code plugin).
+- Media công khai xem được trên kho không cho đọc ẩn danh (qua link có ký); kho mở `public/` đúng cách vẫn dùng link không ký.
+- Bản 1.0.2 đã đăng và công khai trên chợ (1.0.1 không đăng).
 
 ## Đã làm
 - Lát 6.1: bộ e2e endpoint ngoài, chốt an toàn, test bucket policy bị từ chối, chạy thử với MinIO local (xem file lát).
 - Lát 6.2: chạy e2e với R2 thật ngày 16/12/2026, đạt (10 đạt, 0 trượt, 4 bỏ qua); R2 không hỗ trợ bucket policy.
-- Lát 6.3 (phần tài liệu): README, `docs/`, `marketplace/` đã cập nhật theo kết quả R2; còn chờ merge PR #14 và đăng 1.0.1.
+- Lát 6.3 (phần tài liệu): README, `docs/`, `marketplace/` đã cập nhật theo kết quả R2. Phần đăng 1.0.1 bỏ theo quyết định ngày 16/12/2026.
+- Lát 6.4: sửa `S3StorageMediaUpDownloader` chỉ redirect tới link không ký khi `public/` đã kiểm là đọc được (kết quả có nhớ); còn lại dùng link có ký; số phiên bản 1.0.2; chữ trang admin. Xem file lát.
 
 ## Còn thiếu / rủi ro
-- Tag `v1.0.1` đã có trên commit `d4ad0e4`; KHÔNG dời tag.
-- Nếu kiểm với R2 buộc phải sửa code plugin (`src/main`), chủ nhân chọn số phiên bản mới (không tự đặt).
+- Tag `v1.0.1` đã có trên commit `d4ad0e4`; KHÔNG dời tag. 1.0.1 không đăng (quyết định 16/12/2026).
+- Tài liệu (README, `docs/`, `marketplace/`) hiện còn nói theo 1.0.1 và cho rằng R2 không dùng được media công khai nếu chưa mở `public/`; phải sửa theo 1.0.2 ở lát 6.6.
 - Bản 1.0.0 (cùng code với 1.0.1, chỉ khác số) đã phát hành trên chợ ngày 15/12/2026.
 - Key R2 chỉ do chủ nhân cấp qua biến môi trường hoặc file; không ghi vào repo, log hay bằng chứng.
 
