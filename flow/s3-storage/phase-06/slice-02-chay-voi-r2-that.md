@@ -2,7 +2,7 @@
 kind: slice
 id: s3-storage.p06.s02
 title: Chạy e2e với R2 thật
-status: todo                # todo | doing | review | done | blocked | dropped
+status: doing               # todo | doing | review | done | blocked | dropped
 depends_on: [s3-storage.p06.s01]   # phải xong trước
 related: []      # liên quan, không chặn
 tags: []
@@ -11,7 +11,7 @@ kind_of_work: data  # code | research | design | debug | data | docs | review | 
 rework: 0                   # số lần bị review/QA trả về phải sửa
 rework_cause: []            # mỗi lần rework một giá trị: context | spec | gate | model | other
 escalations: []             # các lần nâng model, vd [sonnet>opus]
-tasks: []                   # task id Orca của các worker đã làm lát này
+tasks: [task_1cfa6fd8344a]  # task id Orca của các worker đã làm lát này
 owner: chủ nhân             # worker | bot:<tên> | chủ nhân
 updated: 2026-12-16
 ---
@@ -32,7 +32,11 @@ Chạy `scripts/e2e-external.sh --profile r2` với bucket và key R2 của ch�
 - [ ] Nếu phải sửa code plugin: dừng và hỏi chủ nhân số phiên bản; tag `v1.0.1` đã ở `d4ad0e4`, không dời.
 
 ## Đã làm
-- Chưa.
+Ngày 16/12/2026, worker rà lại chốt trước khi dùng key và chưa chạm vào file key:
+- Rà `scripts/e2e-external.sh`, `GuardedS3HttpClient`, `S3ExternalE2EConfig`, cleanup, báo cáo che secret và bước policy. Phát hiện một chốt hở: request presigned đi bằng `HttpURLConnection` nên không qua `GuardedS3HttpClient`. Đã thêm `requireRunUrl` trong `S3ExternalEndpointE2ETest`: URL phải nằm dưới `/s3-storage-plugin-e2e/<tiền-tố-lần-chạy>/` mới được gửi.
+- Chạy lại với MinIO local (profile custom, thông tin truyền bằng biến môi trường): `SUMMARY pass=11 fail=0 skip=4`, Maven 9 test xanh, 16 khoá ghi, 16 xoá, còn lại 0. Không phải bằng chứng R2.
+- `S3ExternalE2ESafetyTest` 8 test offline xanh.
+- Chưa chạy `--check-only` và chưa chạy thật với R2: hook bảo vệ file nhạy cảm chặn việc đọc file key và đòi người dùng duyệt; worker không có kênh đó. Coordinator quyết định chủ nhân tự chạy script trong Terminal.
 
 ## Còn thiếu / rủi ro
 - Tên biến cần có (profile r2): `R2_ACCOUNT_ID`, `R2_BUCKET` (đúng `s3-storage-plugin-e2e`), `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`. Có thể để trong file KEY=VALUE hoặc biến môi trường; không truyền qua tham số dòng lệnh.
@@ -47,4 +51,4 @@ E2E_MVN_CMD=/tmp/p06-mvn.sh ak host gate -- scripts/e2e-external.sh --profile r2
 Thoát 0 là đạt; 1 là có bước FAIL; 2 là thiếu biến hoặc bucket sai (chưa gửi request nào).
 
 ## Bằng chứng
-- file `flow/s3-storage/bang-chung/<yymmdd>-p06-s02-e2e-r2.txt`, commit, link PR.
+- Chờ chủ nhân chạy; kết quả đã che sẽ ở file `flow/s3-storage/bang-chung/<yymmdd>-p06-s02-e2e-r2.txt`, commit, link PR.

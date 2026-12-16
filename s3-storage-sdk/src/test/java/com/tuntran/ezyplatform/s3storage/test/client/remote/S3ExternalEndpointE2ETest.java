@@ -454,7 +454,16 @@ public class S3ExternalEndpointE2ETest {
         return error.getClass().getSimpleName();
     }
 
+    private void requireRunUrl(String url) throws IOException {
+        String path = new URL(url).getPath();
+        String expected = "/" + S3ExternalE2EConfig.REQUIRED_BUCKET + "/" + runPrefix + "/";
+        if (!path.startsWith(expected)) {
+            throw new IllegalStateException("presigned url refused by the e2e guard");
+        }
+    }
+
     private HttpResult httpGet(String url) throws IOException {
+        requireRunUrl(url);
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
         connection.setConnectTimeout(TIMEOUT_MILLIS);
         connection.setReadTimeout(TIMEOUT_MILLIS);
@@ -470,6 +479,7 @@ public class S3ExternalEndpointE2ETest {
     }
 
     private int httpPut(String url, String body) throws IOException {
+        requireRunUrl(url);
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
         connection.setConnectTimeout(TIMEOUT_MILLIS);
         connection.setReadTimeout(TIMEOUT_MILLIS);
