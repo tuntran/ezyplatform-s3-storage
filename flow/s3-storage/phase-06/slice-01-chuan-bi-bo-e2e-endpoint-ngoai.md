@@ -82,4 +82,4 @@ Kiểm tra: `mvn -B verify` (qua `ak host gate`, có MinIO đang chạy): sdk 26
 ## Bằng chứng
 - `flow/s3-storage/bang-chung/261216-p06-s01-e2e-endpoint-ngoai-minio.txt` (profile custom trên MinIO, không phải R2).
 - `mvn -B verify` BUILD SUCCESS: sdk 268 (10 skip), admin 117, web 1.
-- PR: ghi sau khi mở.
+- PR: https://github.com/tuntran/ezyplatform-s3-storage/pull/14 (check `verify` xanh).
