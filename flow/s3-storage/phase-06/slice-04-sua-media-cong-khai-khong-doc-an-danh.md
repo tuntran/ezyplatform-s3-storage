@@ -47,6 +47,7 @@ Ngày 16/12/2026:
 - Chuyển `describe(...)` từ `S3StorageClient` sang `S3ClientUtils` để không vượt giới hạn số phương thức của checkstyle.
 
 ## Còn thiếu / rủi ro
+- Đã thay bằng lát 6.7: lần kiểm nay chạy ở luồng nền, các mục dưới đây về lần kiểm trên luồng request và về "dùng link có ký khi request khác đang kiểm" không còn đúng.
 - Request đầu tiên sau mỗi hạn nhớ chạy lần kiểm ngay trên luồng của nó (ghi, đọc, xoá một object thử, tối đa vài giây nếu kho chậm). Chưa chuyển sang kiểm nền để tránh thêm luồng; nếu thấy chậm thì làm sau.
 - Sau khi admin mở quyền đọc `public/`, bên web có thể còn dùng link có ký tối đa 5 phút; ngược lại nếu quyền đọc bị gỡ ngoài plugin, ảnh có thể hỏng tối đa 5 phút trước khi bản nhớ hết hạn.
 - Chưa thử với R2 thật và với EzyPlatform thật: thuộc lát 05.

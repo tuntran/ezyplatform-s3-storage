@@ -1,0 +1,16 @@
+# S3StoragePublicReadBackgroundTest trên code TRƯỚC khi sửa (HEAD 425a0a8 + file test mới), 2026-12-16: 14 test, 10 trượt
+[ERROR] Tests run: 14, Failures: 10, Errors: 0, Skipped: 0, Time elapsed: 87.86 s <<< FAILURE! -- in com.tuntran.ezyplatform.s3storage.test.client.S3StoragePublicReadBackgroundTest
+S3StoragePublicReadBackgroundTest.closedStoreWithPublicBaseUrlSwitchesToSignedLinkAfterProbeTest:168->assertAllServePublicUrl:301 no verdict yet expected [true] but found [false]
+S3StoragePublicReadBackgroundTest.closingClientStopsBackgroundProbeTest:244->awaitCondition:345 condition not met in time
+S3StoragePublicReadBackgroundTest.hungStoreDoesNotHoldRequestsWithRegionTest:203->assertAllServePublicUrl:301 » Timeout
+S3StoragePublicReadBackgroundTest.hungStoreDoesNotHoldRequestsWithoutPublicBaseUrlTest:213->assertNoneServePublicUrl:307 » Timeout
+S3StoragePublicReadBackgroundTest.hungStoreWithBlankRegionAsksRegionOnceWithShortTimeoutTest:233 » Timeout
+S3StoragePublicReadBackgroundTest.openStaysPublicWhenServerCanNotResolveCdnHostTest:137->assertAllServePublicUrl:301 first load expected [true] but found [false]
+S3StoragePublicReadBackgroundTest.openStoreStaysPublicWhenCdnAnswersServerErrorLaterTest:117->assertAllServePublicUrl:301 first load expected [true] but found [false]
+S3StoragePublicReadBackgroundTest.openStoreWithPublicBaseUrlGivesPublicLinkToConcurrentRequestsTest:101->assertAllServePublicUrl:301 first load expected [true] but found [false]
+S3StoragePublicReadBackgroundTest.probeObjectWrittenAfterTimeoutIsStillRemovedTest:264 expected [true] but found [false]
+S3StoragePublicReadBackgroundTest.storeClosedAfterBeingOpenSwitchesToSignedLinkAfterProbeTest:176->assertAllServePublicUrl:301 open expected [true] but found [false]
+[ERROR] Tests run: 14, Failures: 10, Errors: 0, Skipped: 0
+
+# Sau khi sửa: S3StoragePublicReadBackgroundTest + S3StoragePublicReadMemoTest: 23 test, 0 trượt
+[INFO] Tests run: 23, Failures: 0, Errors: 0, Skipped: 0
