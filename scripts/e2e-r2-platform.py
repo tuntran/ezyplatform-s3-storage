@@ -36,6 +36,8 @@ import urllib.request
 import zlib
 
 ALLOWED_BUCKET = "s3-storage-plugin-e2e"
+RUN_PREFIX_PATTERN = re.compile(r"^e2e-[0-9]{12}-[0-9a-f]{8}$")
+LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1", "[::1]")
 FIXED_REGION = "auto"
 ADMIN_URL = os.environ.get("E2E_ADMIN_URL", "http://127.0.0.1:9290")
 WEB_URL = os.environ.get("E2E_WEB_URL", "http://127.0.0.1:8280")
@@ -550,6 +552,12 @@ def cleanup(args):
         abort("R2_BUCKET phải là %s, dừng trước request đầu tiên" % ALLOWED_BUCKET)
     SECRETS_TO_MASK.extend([env["R2_ACCOUNT_ID"], env["R2_ACCESS_KEY_ID"], env["R2_SECRET_ACCESS_KEY"]])
     state = json.load(open(args.state, encoding="utf-8"))
+    if not isinstance(state.get("prefix"), str) or not RUN_PREFIX_PATTERN.match(state["prefix"]):
+        abort("tiền tố trong --state không đúng dạng của một lần chạy (e2e-<12 số>-<8 hex>), dừng trước request đầu tiên")
+    if not all(isinstance(media_id, int) for media_id in state.get("mediaIds", [])):
+        abort("mediaIds trong --state phải là số nguyên, dừng trước request đầu tiên")
+    if urllib.parse.urlsplit(ADMIN_URL).hostname not in LOCAL_HOSTS:
+        abort("E2E_ADMIN_URL phải trỏ tới máy local, dừng trước request đầu tiên")
     r2 = R2(env, state["prefix"])
     platform = Platform()
     for media_id in list(state["mediaIds"]):
