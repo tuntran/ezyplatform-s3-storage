@@ -75,6 +75,7 @@ public class S3StorageMediaUpDownloaderTest {
         when(client.getPrefix()).thenReturn("site");
         when(client.publicUrl(anyString())).thenReturn(PUBLIC_URL);
         when(client.presignedGetUrl(anyString())).thenReturn(PRESIGNED_URL);
+        when(client.canServePublicUrl()).thenReturn(true);
         S3StorageSettingService s3StorageSettingService = mock(S3StorageSettingService.class);
         when(s3StorageSettingService.getClient()).thenReturn(client);
         mediaObjectService = mock(S3StorageMediaObjectService.class);
@@ -134,6 +135,43 @@ public class S3StorageMediaUpDownloaderTest {
         verify(response).setHeader("Location", PUBLIC_URL);
         verify(response).setHeader("Cache-Control", "public, no-cache");
         verify(asyncContext).complete();
+    }
+
+    @Test
+    public void downloadPublicMediaRedirectsToPresignedUrlWhenPublicPrefixIsNotReadableTest() {
+        when(client.canServePublicUrl()).thenReturn(false);
+        mockMediaObject(1L, new S3StorageMediaObject(PUBLIC_KEY));
+
+        instance.download(newDownloadArguments(newReadableMedia(1L), "a.png"));
+
+        verify(client).presignedGetUrl(PUBLIC_KEY);
+        verify(client, never()).publicUrl(anyString());
+        verify(response).setStatus(302);
+        verify(response).setHeader("Location", PRESIGNED_URL);
+        verify(response).setHeader("Cache-Control", "private, no-store");
+        verify(asyncContext).complete();
+    }
+
+    @Test
+    public void downloadPrivateMediaNeverChecksPublicReadTest() {
+        mockMediaObject(2L, new S3StorageMediaObject(PRIVATE_KEY));
+
+        instance.download(newDownloadArguments(newMedia(2L, false), "a.png"));
+
+        verify(client, never()).canServePublicUrl();
+        verify(client, never()).publicUrl(anyString());
+    }
+
+    @Test
+    public void downloadRestrictedMediaNeverUsesPublicUrlEvenWhenPublicPrefixIsReadableTest() {
+        mockMediaObject(2L, new S3StorageMediaObject(PRIVATE_KEY));
+        when(client.canServePublicUrl()).thenReturn(true);
+
+        instance.download(newDownloadArguments(newMedia(2L, true), "a.png"));
+
+        verify(client, never()).publicUrl(anyString());
+        verify(client).presignedGetUrl(PRIVATE_KEY);
+        verify(response).setHeader("Cache-Control", "private, no-store");
     }
 
     @Test

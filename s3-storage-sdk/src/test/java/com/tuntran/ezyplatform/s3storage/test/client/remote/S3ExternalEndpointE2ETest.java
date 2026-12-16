@@ -303,11 +303,17 @@ public class S3ExternalEndpointE2ETest {
             boolean privateReadable = client.isPrivatePrefixReadable();
             boolean publicReadable = client.isPublicPrefixReadable();
             assertFalse(privateReadable, "private prefix is anonymously readable");
+            assertEquals(
+                client.canServePublicUrl(),
+                publicReadable,
+                "public media link type does not follow the anonymous read check"
+            );
             String outcome = accepted
                 ? "server accepted the policy"
                 : "server refused the policy (" + (getFailure != null ? "get " : "put ")
                     + (getFailure != null ? getFailure : putFailure) + ")";
-            return outcome + ", publicReadable=" + publicReadable + " privateReadable=false";
+            return outcome + ", publicReadable=" + publicReadable + " privateReadable=false publicMediaLink="
+                + (publicReadable ? "unsigned" : "presigned");
         } finally {
             if (accepted) {
                 restorePolicy(original, saved);

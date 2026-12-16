@@ -19,11 +19,15 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.LongSupplier;
 
 import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.DEFAULT_PRESIGN_EXPIRY_SECONDS;
 import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.MAX_PRESIGN_EXPIRY_SECONDS;
+import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.PUBLIC_READ_FAILURE_TTL_MILLIS;
+import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.PUBLIC_READ_RESULT_TTL_MILLIS;
 import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.MIN_PRESIGN_EXPIRY_SECONDS;
 import static com.tuntran.ezyplatform.s3storage.client.S3ClientUtils.anonymousGet;
+import static com.tuntran.ezyplatform.s3storage.client.S3ClientUtils.describe;
 import static com.tuntran.ezyplatform.s3storage.client.S3ClientUtils.newProbeName;
 import static com.tuntran.ezyplatform.s3storage.client.S3ClientUtils.unquote;
 import static com.tuntran.ezyplatform.s3storage.client.S3ClientUtils.withHeaders;
@@ -51,12 +55,27 @@ public class S3StorageClient extends EzyLoggable implements AutoCloseable {
     private final ObjectMapper objectMapper;
     private final String bucket;
     private final String prefix;
+    private final S3StoragePublicReadMemo publicReadMemo;
 
     public S3StorageClient(
         S3HttpClient httpClient,
         S3StorageSettings settings,
         ObjectMapper objectMapper
     ) {
+        this(httpClient, settings, objectMapper, System::currentTimeMillis);
+    }
+
+    public S3StorageClient(
+        S3HttpClient httpClient,
+        S3StorageSettings settings,
+        ObjectMapper objectMapper,
+        LongSupplier clock
+    ) {
+        this.publicReadMemo = new S3StoragePublicReadMemo(
+            clock,
+            PUBLIC_READ_RESULT_TTL_MILLIS,
+            PUBLIC_READ_FAILURE_TTL_MILLIS
+        );
         this.httpClient = httpClient;
         this.settings = settings;
         this.objectMapper = objectMapper;
@@ -297,7 +316,18 @@ public class S3StorageClient extends EzyLoggable implements AutoCloseable {
     }
 
     public boolean isPublicPrefixReadable() {
-        return isAnonymouslyReadable(S3StorageObjectKeys.publicKeyPrefix(prefix), false);
+        boolean readable = isAnonymouslyReadable(
+            S3StorageObjectKeys.publicKeyPrefix(prefix),
+            false
+        );
+        publicReadMemo.record(readable);
+        return readable;
+    }
+
+    public boolean canServePublicUrl() {
+        return publicReadMemo.get(
+            () -> isAnonymouslyReadable(S3StorageObjectKeys.publicKeyPrefix(prefix), false)
+        );
     }
 
     public boolean isPrivatePrefixReadable() {
@@ -398,13 +428,5 @@ public class S3StorageClient extends EzyLoggable implements AutoCloseable {
             "can not " + action + ": " + key + " in bucket: " + bucket + ", " + describe(e),
             e
         );
-    }
-
-    private static String describe(Exception e) {
-        if (e instanceof S3ErrorResponseException) {
-            S3ErrorResponseException error = (S3ErrorResponseException) e;
-            return error.getCode() + ": " + error.getMessage();
-        }
-        return e.getClass().getSimpleName() + ": " + e.getMessage();
     }
 }

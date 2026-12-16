@@ -8,7 +8,7 @@
     </parent>
     <artifactId>s3-storage</artifactId>
     <groupId>com.tuntran.ezyplatform</groupId>
-    <version>1.0.1</version>
+    <version>1.0.2</version>
     <packaging>pom</packaging>
 
     <name>s3-storage</name>

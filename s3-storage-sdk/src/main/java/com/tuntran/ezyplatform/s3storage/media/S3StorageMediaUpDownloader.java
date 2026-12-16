@@ -413,7 +413,9 @@ public abstract class S3StorageMediaUpDownloader
                 throw new MediaNotFoundException(media.getName());
             }
         }
-        boolean publicUrl = readable && S3StorageObjectKeys.isPublicKey(prefix, key);
+        boolean publicUrl = readable
+            && S3StorageObjectKeys.isPublicKey(prefix, key)
+            && client.canServePublicUrl();
         String location = publicUrl
             ? client.publicUrl(key)
             : client.presignedGetUrl(key);

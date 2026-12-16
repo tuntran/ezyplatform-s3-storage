@@ -23,6 +23,14 @@ final class S3ClientUtils {
 
     private S3ClientUtils() {}
 
+    static String describe(Exception e) {
+        if (e instanceof S3ErrorResponseException) {
+            S3ErrorResponseException error = (S3ErrorResponseException) e;
+            return error.getCode() + ": " + error.getMessage();
+        }
+        return e.getClass().getSimpleName() + ": " + e.getMessage();
+    }
+
     static byte[] anonymousGet(String url) {
         HttpURLConnection connection = null;
         try {
