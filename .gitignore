@@ -4,6 +4,7 @@ target/
 *.iml
 .env
 local.properties
+scripts/*.env
 *.log
 yarn.lock
 **/yarn.lock

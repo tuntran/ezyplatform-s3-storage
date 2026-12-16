@@ -1,0 +1,17 @@
+S3 Storage 1.0.2 - public media on Cloudflare R2
+
+English
+- Fix: from this version, public media are shown even when public/ in the bucket cannot be read without credentials (for example on Cloudflare R2). The site redirects to a short-lived signed link instead of a plain link that the storage service rejects. Version 1.0.0 could not show public media on such a bucket.
+- Signed links are not cached by a CDN. A bucket that lets visitors read public/ keeps using plain links, the CDN base URL and long-lived caching.
+- The public/ check runs in the background, so no page load waits for it. A definite result is remembered for 5 minutes (a check that cannot conclude is retried after 1 minute), so after you change read access in your provider's console the site can take up to 5 minutes to switch between plain and signed links. Until there is a result, plain links are used if a Public base URL is set, signed links otherwise.
+- Tested on 16 December 2026 with real Cloudflare R2 inside EzyPlatform 1.6.3: saving settings, enabling the plugin, uploading from the admin and the website, viewing images in a browser, private media, switching between public and private, replacing and deleting files (16 checks passed, 0 failed). The "make public/ readable" button reports that R2 does not support it; you do not need it. Also tested with MinIO (64 of 64 checks). AWS S3 and Wasabi are not tested.
+- A custom domain or r2.dev opens the whole bucket, including private/, so the plugin refuses to be enabled with such a setup. You do not need either for R2.
+- Limit: no multipart upload, so one file is at most 5 GiB.
+
+Tiếng Việt
+- Sửa lỗi: từ bản này, media công khai hiển thị được cả khi public/ trong bucket không đọc được mà không cần đăng nhập (ví dụ Cloudflare R2). Website chuyển hướng tới link ký có hạn thay vì link thường mà dịch vụ lưu trữ từ chối. Bản 1.0.0 không hiển thị được media công khai trên bucket như vậy.
+- CDN không cache link ký. Bucket cho khách đọc public/ vẫn dùng link thường, URL CDN và cache dài hạn.
+- Lần kiểm tra public/ chạy ở luồng nền, không lượt tải trang nào phải chờ. Kết quả dứt khoát được nhớ 5 phút (không kết luận được thì thử lại sau 1 phút), nên sau khi bạn đổi quyền đọc ở trang nhà cung cấp, website có thể mất tối đa 5 phút mới chuyển giữa link thường và link ký. Chưa có kết quả thì dùng link thường nếu có Public base URL, không thì link ký.
+- Đã kiểm thử ngày 16/12/2026 với Cloudflare R2 thật trong EzyPlatform 1.6.3: lưu cài đặt, bật plugin, upload từ admin và website, xem ảnh trong trình duyệt, media riêng tư, đổi giữa công khai và riêng tư, thay và xoá file (16 mục đạt, 0 mục trượt). Nút mở quyền đọc public/ báo R2 không hỗ trợ; bạn không cần nút này. Cũng đã thử với MinIO (64 trên 64 mục). AWS S3 và Wasabi chưa thử.
+- Tên miền tuỳ chỉnh hoặc r2.dev mở cả bucket, kể cả private/, nên plugin không cho bật với cách thiết lập đó. Để dùng R2 bạn không cần cả hai.
+- Giới hạn: không có multipart upload, nên mỗi file tối đa 5 GiB.

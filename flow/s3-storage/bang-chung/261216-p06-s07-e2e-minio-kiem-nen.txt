@@ -1,0 +1,98 @@
+# 1.0.2 (kiểm public/ chạy nền) trong EzyPlatform 1.6.3 thử + MinIO local, scripts/e2e-verify.sh (2026-12-16), không phải R2. Lần chạy đầu ngay sau khi khởi động lại có 9 mục trượt (media công khai từ admin nằm trong upload/ cục bộ, không lên S3; chưa xác định chắc nguyên nhân, nghi plugin admin chưa nhận cài đặt kịp); chạy lại ngay: 64/64.
+S3 Storage end-to-end verification, 2026-12-16 15:33:14 +07
+admin=http://127.0.0.1:9290 web=http://127.0.0.1:8280 bucket=ezy-media prefix=site fixtureSize=67738
+
+== DM1 upload from admin and web stores the object in S3, not in upload/
+PASS  DM1.admin-upload                   status=200 keysMatchCore=true uploadFrom=ADMIN publicMedia=true fileSize=67738 id=23
+PASS  DM1.admin-object-in-s3             keyUnderPublic=true objectSize=67738
+PASS  DM1.web-upload                     status=200 keysMatchCore=true uploadFrom=USER publicMedia=true fileSize=67738 id=24
+PASS  DM1.web-object-in-s3               keyUnderPublic=true objectSize=67738
+PASS  DM1.no-new-local-files             newFilesUnderUpload=0
+PASS  DM1.media-row-and-key-meta         ezy_medias row (upload_from|public|mime|size|status) and s3_storage_object_key equal the expected values for admin and web
+
+== DM2 public file: 302 to the public URL, then 200 without credentials
+PASS  DM2.admin-media.admin-redirect     status=302 location=http://127.0.0.1:9100/ezy-media/site/public/images/20261216083315926-9ce78a40/b55763391ffe09aac3ff3cbb53f11d4d1a5ff97ccee639a1e332607885b1b24f.png cacheControl="public, no-cache"
+PASS  DM2.admin-media.anonymous-redirect status=302 sameLocationAsAdmin=true cacheControl="public, no-cache"
+PASS  DM2.admin-media.public-object      status=200 contentType=image/png cacheControl="public, max-age=31536000, immutable" bodyMatchesFixture=true
+PASS  DM2.web-media.anonymous-redirect   status=302 sameLocationAsAdmin=n/a cacheControl="public, no-cache"
+PASS  DM2.web-media.public-object        status=200 contentType=image/png cacheControl="public, max-age=31536000, immutable" bodyMatchesFixture=true
+
+== DM3 private file: signed redirect for the owner, 404 for others, 403 for the raw object
+PASS  DM3.private-upload                 status=200 keysMatchCore=true uploadFrom=ADMIN publicMedia=false fileSize=67738 id=25
+PASS  DM3.owner-redirect                 status=302 location=http://127.0.0.1:9100/ezy-media/site/private/images/20261216083351255-55872709/fadcaccf57f8ca340b28b23a41437296500c054f7cc34a0f0608db4e683ec5c0.png?X-Amz-Signature=[redacted]&... cacheControl="private, no-store" keyUnderPrivate=true
+PASS  DM3.presign-expiry-matches-setting X-Amz-Expires=300 settingPresignExpirySeconds=300
+PASS  DM3.owner-signed-object            status=200 contentType=image/png cacheControl="private, max-age=0, no-store" bodyMatchesFixture=true
+PASS  DM3.anonymous-denied               status=404
+PASS  DM3.other-user-denied              bob status=404
+PASS  DM3.raw-object-denied              unsigned object URL status=403
+
+== DM4 public and private switches move the key; replace changes the key
+PASS  DM4.admin-public-to-private        put=204 redirect=302 newKeyUnder=private/ newObjectSize=67738 oldObjectGone=true
+PASS  DM4.private-not-served-anonymously anonymous web GET after unpublic status=404
+PASS  DM4.admin-private-to-public        put=204 redirect=302 newKeyUnder=public/ newObjectSize=67738 oldObjectGone=true
+PASS  DM4.web-public-to-private          put=204 redirect=302 newKeyUnder=private/ newObjectSize=67738 oldObjectGone=true
+PASS  DM4.web-private-to-public          put=204 redirect=302 newKeyUnder=public/ newObjectSize=67738 oldObjectGone=true
+PASS  DM4.replace-changes-key            replace=200 sameName=true keyChanged=true oldObjectGone=true publicRedirect=302
+PASS  DM4.replace-new-object-bytes       status=200 contentType=image/png cacheControl="public, max-age=31536000, immutable" bodyMatchesFixture=true
+
+== DM5 delete removes the object and the media row
+PASS  DM5.upload                         status=200 keysMatchCore=true uploadFrom=ADMIN publicMedia=true fileSize=67738 id=26
+PASS  DM5.delete-removes-object          delete1=204 statusAfterDelete1=REMOVED delete2=204 objectGone=true
+PASS  DM5.delete-removes-row             ezy_medias rows=0, ezy_unique_data rows=0 for the media
+
+== ACC restricted media stay out of public/: removed, restored, owner-only
+PASS  ACC.upload                         status=200 keysMatchCore=true uploadFrom=ADMIN publicMedia=true fileSize=67738 id=27
+PASS  ACC.removed-moves-to-private       delete1=204 keyUnderPrivate=true oldPublicUrl=404 newKeyUnsigned=403
+PASS  ACC.removed-served-signed-only     anonymous=404 admin=302 location=http://127.0.0.1:9100/ezy-media/site/private/images/20261216083446969-cbd3eaa2/de485d36901fc2a56edd41964fd447a7a455a3e2214fa68f735aa7dab7952dd5.png?X-Amz-Signature=[redacted]&... cacheControl="private, no-store"
+PASS  ACC.restored-moves-to-public       restore=204 anonymous=302 keyUnderPublic=true privateObjectGone=true
+PASS  ACC.restored-public-object         status=200 contentType=image/png cacheControl="public, max-age=31536000, immutable" bodyMatchesFixture=true
+PASS  ACC.owner-only-moves-to-private    update=204 anonymous=404 keyUnderPrivate=true oldPublicObjectGone=true unsigned=403
+PASS  ACC.owner-only-owner-signed        owner=302 location=http://127.0.0.1:9100/ezy-media/site/private/images/20261216083502072-03b88a6a/de485d36901fc2a56edd41964fd447a7a455a3e2214fa68f735aa7dab7952dd5.png?X-Amz-Signature=[redacted]&...
+PASS  ACC.owner-only-cleared-moves-to-public update=204 keyUnderPublic=true
+PASS  ACC.flag-without-event-fixed-on-download flag set in the database (no event): anonymous=404 owner=302 redirectKeyUnderPrivate=true storedKeyUnderPrivate=true oldPublicObjectGone=true
+
+== RETRY a move that failed while S3 was down is retried in the background
+PASS  RETRY.upload                       status=200 keysMatchCore=true uploadFrom=ADMIN publicMedia=true fileSize=67738 id=28
+PASS  RETRY.failed-move-not-served       storage stopped: unpublic=204 pendingRows=1 keyStillPublic=true owner=404 anonymous=404 (no link while the object is under public/)
+PASS  RETRY.pending-count-shown          GET /settings/pending=200 media objects failing=1 2 0
+PASS  RETRY.retried-to-private           after restart: 36s keyUnderPrivate=true pendingRows=0 objectSize=67738 oldPublicUrl=404
+PASS  RETRY.pending-count-cleared        GET /settings/pending=200 media objects failing=0 0 0
+
+== DM6 legacy local media is served by fallback; the migration copies it to S3
+PASS  DM6.legacy-upload                  status=200 keysMatchCore=true uploadFrom=ADMIN publicMedia=true fileSize=67738 id=29
+PASS  DM6.legacy-stored-locally          localFileFound=true objectKeyMetaRows=0
+PASS  DM6.fallback-read-admin            status=200 bodyMatchesLocalFile=true
+PASS  DM6.fallback-read-anonymous        status=200 bodyMatchesLocalFile=true
+PASS  DM6.migration-completed            start=200 state=COMPLETED total=6 processed=6 migrated=1 skipped=5 missing=0 failed=0
+PASS  DM6.migrated-object-in-s3          admin status=302 keyUnderPublic=true objectSize=67738
+PASS  DM6.migrated-object-bytes          status=200 contentType=image/png cacheControl="public, max-age=31536000, immutable" bodyMatchesFixture=true
+PASS  DM6.local-file-unchanged           local file still present and sha256 unchanged
+PASS  DM6.migration-rerun                start=200 state=COMPLETED total=6 processed=6 migrated=0 skipped=6 missing=0 failed=0
+
+== DM7 settings: fields, encrypted secret, connection, public read, enable and disable
+PASS  DM7.settings-fields                status=200 missingFields=none secretKeySet=true secretAbsentFromResponse=true
+PASS  DM7.secret-encrypted-at-rest       secretRow=PASSWORD|1 (dataType|differsFromPlainAndNotContained) settingsJsonHasSecretField=false
+PASS  DM7.test-connection                status=200 success=true reason=null
+PASS  DM7.public-read-detected           status=200 publicReadStatus=READABLE
+PASS  DM7.enable-blocked-when-private-exposed whole-bucket public policy: enable status=400 reason=privateExposed
+PASS  DM7.save-blocked-when-enabled-and-private-exposed plugin active=true, whole-bucket public policy: save with changed prefix status=400 reason=privateExposed prefixUnchanged=yes
+PASS  DM7.private-exposed-detected       whole-bucket public policy: publicReadStatus=PRIVATE_EXPOSED; policy restored=true publicReadStatus=READABLE
+PASS  DM7.disable-switches-loader        status=200 active=false loaderIsPlugin=false
+PASS  DM7.enable-switches-loader         status=200 active=true loaderIsPlugin=true
+
+== DM8 settings page renders in vi and en without missing message keys
+PASS  DM8.page-vi                        status=200 expectedTextFound=true missingKeyMarkers=0
+PASS  DM8.form-fields-vi                 missingFields=none (endpoint, region, bucket, accessKey, secretKey as password input, pathStyle, prefix, presign expiry, public URL)
+PASS  DM8.page-en                        status=200 expectedTextFound=true missingKeyMarkers=0
+PASS  DM8.form-fields-en                 missingFields=none (endpoint, region, bucket, accessKey, secretKey as password input, pathStyle, prefix, presign expiry, public URL)
+
+Result: 64 passed, 0 failed, 0 skipped
+
+Cleanup
+INFO  cleanup media id=23 delete1=204 delete2=204
+INFO  cleanup media id=24 delete1=204 delete2=204
+INFO  cleanup media id=25 delete1=204 delete2=204
+INFO  cleanup media id=26 delete1=404 delete2=404
+INFO  cleanup media id=27 delete1=204 delete2=204
+INFO  cleanup media id=28 delete1=204 delete2=204
+INFO  cleanup media id=29 delete1=204 delete2=204

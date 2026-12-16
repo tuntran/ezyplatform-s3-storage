@@ -11,7 +11,8 @@ Media URLs on your site stay the same: `/api/v1/media/<name>`. That address redi
 
 | Media | Result |
 |---|---|
-| Anonymously readable, stored under `public/` | Redirect to the public or CDN address of the file. |
+| Public media stored under `public/`, and `public/` is readable without credentials | Redirect to the public or CDN address of the file. |
+| Public media stored under `public/`, but `public/` is not readable without credentials (from version 1.0.2) | Redirect to a signed link. It is sent as `private, no-store`, so a CDN does not cache it. |
 | Any other media, viewer has permission | Redirect to a signed link valid for the **Signed link expiry** you set. |
 | Viewer has no permission | 404 (the platform checks permission first). |
 
@@ -19,22 +20,22 @@ Opening a private file without the signature is refused by the storage service.
 
 # Prepare the public/ folder
 
-Public files are served by direct links, so `<prefix>/public/` must be readable without signing in. The **Public access** card shows this folder and the **Anonymous read** status.
+When `<prefix>/public/` is readable without signing in, public files are served by direct links that browsers and CDNs can cache. From version 1.0.2, when it is not readable (for example on Cloudflare R2), public files are still shown through signed links that expire and are not cached by a CDN; versions before 1.0.2 could not show them. So you only need to open `public/` if you want direct, cacheable links. The **Public access** card shows this folder and the **Anonymous read** status. The website runs the check on a background thread and remembers a definite result for 5 minutes (if a check cannot reach a conclusion it retries after 1 minute and keeps the old result meanwhile); until there is a result, it uses direct links when a Public base URL is set and signed links otherwise. After you change access in your provider's console the website can take up to 5 minutes to switch.
 
 ![Public access card (Vietnamese interface)](media/s3-storage-public-readable.png)
 
 - **Readable**: the plugin wrote a probe object under `public/`, downloaded it without credentials and got the same content back, then deleted the probe.
 - **Private media exposed** (red): the `private/` folder can also be read without credentials, usually because of a bucket-wide public policy or ACL, or a CDN origin that signs every request. Then private, restricted and paid media can be read by anyone who knows a path. Remove that rule in your provider's console and click **Check again**. While this status shows, you cannot turn the plugin on, and you cannot save settings changes that would expose `private/`.
-- **Not readable**: the anonymous download failed or returned other content.
+- **Not readable**: the anonymous download failed or returned other content. Public media still work through signed links.
 - **Unknown**: the check could not run, for example because the settings are incomplete or the endpoint is unreachable.
 
 The status uses the saved settings, so click **Check again** after changing them.
 
-If the status is **Not readable**, click **Make public/ readable** and confirm. The plugin adds a single statement with `Sid` `S3StoragePublicRead` to the bucket policy, allowing everyone to read (`s3:GetObject`) exactly `<bucket>/<prefix>/public/*`. Every other statement of the policy is kept, running it again replaces only this statement, and `private/` and the rest of the bucket stay protected.
+If the status is **Not readable** and you want direct links, click **Make public/ readable** and confirm. The plugin adds a single statement with `Sid` `S3StoragePublicRead` to the bucket policy, allowing everyone to read (`s3:GetObject`) exactly `<bucket>/<prefix>/public/*`. Every other statement of the policy is kept, running it again replaces only this statement, and `private/` and the rest of the bucket stay protected.
 
 ![Confirmation dialog (Vietnamese interface)](media/s3-storage-make-public-confirm.png)
 
-If your provider has no bucket policies or blocks public policies (for example Block Public Access on Amazon S3), make `<prefix>/public/` readable in the provider's console instead, or serve it through a CDN.
+If your provider has no bucket policies or blocks public policies (for example Block Public Access on Amazon S3), you can make `<prefix>/public/` readable in the provider's console instead, or serve it through a CDN; otherwise nothing is needed, public media use signed links.
 
 # Changing visibility
 

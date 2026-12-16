@@ -132,8 +132,10 @@ sequenceDiagram
     C->>P: download(args)
     alt no s3_storage_object_key
         P->>B: stream file from upload/ (local fallback)
-    else anonymously readable and key under <prefix>/public/
+    else anonymously readable, key under <prefix>/public/ and public/ verified readable
         P->>B: 302 public or CDN URL, Cache-Control public, no-cache
+    else anonymously readable, key under <prefix>/public/ but public/ not readable or not checked
+        P->>B: 302 presigned GET, Cache-Control private, no-store
     else not readable and key not under <prefix>/private/
         P->>P: sync on a bounded worker, wait at most 2 s (pending on failure)
         P->>B: 302 presigned GET if the key is now private, else 404
@@ -144,7 +146,20 @@ sequenceDiagram
 
 The requested name selects the main key or an extra key (`original_*`, kept
 `replaced_*`). The public URL is used only when the media is anonymously
-readable and the key is under the current `<prefix>/public/`. A presigned URL is
+readable, the key is under the current `<prefix>/public/` and `public/` has been
+verified as readable without credentials (`S3StorageClient.canServePublicUrl()`,
+which runs the anonymous probe on a background daemon thread, one probe at a time
+per client, so no download request waits for it). The probe has three outcomes:
+readable (200 with the expected content), refused (a 3xx or 4xx answer, or 200 with
+other content; R2 answers 400 to an unsigned link) and unknown (network error,
+timeout, 5xx, 429, or a failure to write the probe object). A readable or refused
+result is remembered for 5 minutes and is kept while the probe runs again and when
+the new probe is unknown; an unknown probe is retried after 1 minute. While there
+is no readable or refused result yet, the public URL is used when a Public base URL
+is set (as in 1.0.1) and a presigned URL otherwise. The probe requests use a 3
+second timeout and the probe object is removed even if its write timed out. When `public/` is not readable, such as on Cloudflare R2, a public media gets a
+presigned URL with `private, no-store`, so a CDN does not cache it; this is the
+behaviour from 1.0.2. A presigned URL is
 never issued for a key outside the current `<prefix>/private/` of a media that
 is not anonymously readable: with path-style addressing, dropping the query
 string of such a URL gives the anonymous public URL. A readable media whose key
@@ -411,4 +426,7 @@ expects `PRIVATE_EXPOSED`, and restores the saved policy (also at exit).
 Known gaps: the web module only has a unit test for its access predicate wiring
 (its other classes are thin and are covered by the end-to-end script); the admin
 settings API controller is covered by the end-to-end script rather than unit
-tests; real AWS, R2 and Wasabi are not tested.
+tests; real AWS S3 and Wasabi are not tested. Cloudflare R2 was tested on 16 December 2026:
+the S3 client layer, and version 1.0.2 inside EzyPlatform 1.6.3 through the real admin
+and web (settings, upload, viewing images, private media, visibility changes, replace
+and delete; 16 passed, 0 failed). The end-to-end script against MinIO passed 64 of 64.

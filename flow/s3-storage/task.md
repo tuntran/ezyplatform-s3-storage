@@ -9,10 +9,10 @@ depends_on: []
 related: []
 tags: [ezyplatform, s3, plugin]
 owner: chủ nhân
-updated: 2026-12-11
+updated: 2026-12-16
 ---
 ## Tóm tắt
-Plugin EzyPlatform "S3 Storage" (admin + web, Java 8) lưu media lên dịch vụ tương thích S3. Hợp đồng: https://github.com/tuntran/ezyplatform-s3-storage/issues/1. Code ở branch `feat/s3-storage-plugin`. Phase 1 đến 3 xong (xây, hoàn thiện, đăng chợ 1.0.0). Phase 4 (item 216, nhánh `tuntran/s3-drop-aws-sdk`): bỏ MinIO SDK, gọi S3 qua ezyhttp `HttpClient` với SigV4 tự ký, ra 1.0.1; thiết kế ở `phase-04/context/thiet-ke-client-s3.md`.
+Plugin EzyPlatform "S3 Storage" (admin + web, Java 8) lưu media lên dịch vụ tương thích S3. Hợp đồng: https://github.com/tuntran/ezyplatform-s3-storage/issues/1. Code ở branch `feat/s3-storage-plugin`. Phase 1 đến 3 xong (xây, hoàn thiện, đăng chợ 1.0.0). Phase 4 (item 216, nhánh `tuntran/s3-drop-aws-sdk`): bỏ MinIO SDK, gọi S3 qua ezyhttp `HttpClient` với SigV4 tự ký, ra 1.0.1; thiết kế ở `phase-04/context/thiet-ke-client-s3.md`. Phase 5 viết tài liệu chợ (đã đăng). Phase 6: kiểm với Cloudflare R2 thật (đạt ở lớp client, 2026-12-16), rồi chủ nhân quyết định (2026-12-16) không đăng 1.0.1 mà sửa lỗi media công khai trên kho không cho đọc ẩn danh trước và phát hành 1.0.2; tag `v1.0.1` giữ nguyên; bản 1.0.0 đã phát hành trên chợ ngày 15/12/2026.
 
 ## Mục tiêu
 - Implement `MediaUpDownloader` của SDK 0.0.2 để upload/download/xoá media qua S3 (MinIO, AWS S3, Wasabi, R2...), có UI và tài liệu vi/en, rồi đăng lên chợ ezyplatform.com.
@@ -24,7 +24,7 @@ Plugin EzyPlatform "S3 Storage" (admin + web, Java 8) lưu media lên dịch v�
 - Presigned PUT từ trình duyệt; quản lý lifecycle/CORS; hạn mức dung lượng trên S3; purge CDN; thử với AWS/Wasabi thật; tự đăng lên chợ.
 
 ## Ràng buộc
-- Java 8, không sửa core, chỉ một client S3. Đến 1.0.0 là `io.minio:minio:8.5.17`; từ 1.0.1 (phase 4) là client tự ký SigV4 trên `com.tvd12:ezyhttp-client` (provided, có sẵn trong EzyPlatform), không đóng gói thư viện S3. Tên `s3-storage`, hiển thị "S3 Storage", package `com.tuntran.ezyplatform.s3storage`, miễn phí.
+- Java 8, không sửa core, chỉ một client S3. Đến 1.0.0 là `io.minio:minio:8.5.17`; từ 1.0.1 (phase 4; số này không đăng, bản đăng kế tiếp là 1.0.2) là client tự ký SigV4 trên `com.tvd12:ezyhttp-client` (provided, có sẵn trong EzyPlatform), không đóng gói thư viện S3. Tên `s3-storage`, hiển thị "S3 Storage", package `com.tuntran.ezyplatform.s3storage`, miễn phí.
 - `~/ezyplatform` chỉ đọc (đang phục vụ dự án Synkao): không cài plugin, không đổi setting, không đụng DB.
 - Không commit bí mật; credential MinIO chỉ ở `.env` local (đã gitignore) hoặc giá trị mặc định cho test.
 - Lỗi không liên quan: mở issue riêng label `ai-handle` (đã có #2-#5).

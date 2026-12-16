@@ -2,7 +2,7 @@
 kind: slice
 id: s3-storage.p05.s01
 title: Viết tài liệu plugin trên chợ
-status: doing               # todo | doing | review | done | blocked | dropped
+status: review              # todo | doing | review | done | blocked | dropped
 depends_on: [s3-storage.p04.s06]   # phải xong trước
 related: []      # liên quan, không chặn
 tags: []
@@ -41,8 +41,7 @@ Viết tài liệu người dùng (vi và en), tài liệu kỹ thuật nếu c�
 - `--dry-run` với token thật chỉ đọc: báo tạo 4 bài, cập nhật bài kiến trúc (link và priority), lưu trữ 2 bài cũ.
 
 ## Còn thiếu / rủi ro
-- Khi PR này merge vào main, market-sync chạy thật và sẽ TẠO 4 bài ở trạng thái PUBLISHED (không phải nháp) và LƯU TRỮ 2 bài cũ. Nếu chủ nhân muốn bài mới ở dạng nháp trước, đừng merge cho tới khi 1.0.1 lên chợ và chủ nhân sẵn sàng, hoặc đổi `DOC_STATUS`. Không cần bước tay nào khác để gỡ hai bài cũ; chỉ cần kiểm lại trên chợ sau lần chạy đầu rằng bài ARCHIVED không còn hiện ở tab Tài liệu.
-- CHƯA đăng nháp lên chợ: run đăng chợ 1.0.1 (49197312933) fail ở bước upload (HTTP 400 fileName invalid), điều phối dặn không đăng cho tới khi 1.0.1 upload thành công. Sau đó: `node ezydocs.js push <thư mục> --dry-run` rồi `push --draft` cho 4 thư mục.
+- Cập nhật 16/12/2026: PR #12 và #13 đã merge; market-sync đã đăng 4 bài mới (PUBLISHED) và hai bài cũ `huong-dan-su-dung-s3-storage`, `s3-storage-user-guide` đã ARCHIVED. Việc đăng tay bằng `ezydocs push --draft` không còn cần. Nên kiểm lại tab Tài liệu công khai không hiện bài ARCHIVED.
 - `ezydocs init` sẽ ghi đè `marketplace/project.json` (CI market-sync cũng đọc file này với định dạng khác): khi đăng, chạy ezydocs từ một thư mục tạm có `marketplace/project.json` riêng (baseUrl, projectId, projectName) và liên kết các thư mục tài liệu vào, không đụng file của repo.
 - Mô tả, mô tả ngắn, tag của dự án đã do CI market-sync quản lý (`description*.html`, `project.json`); `project-push` của skill không có chế độ nháp (đổi ngay) nên không dùng. Video chưa có sẵn nên không thêm.
 - Ảnh trong bài tiếng Anh cho thẻ Truy cập công khai, hộp thoại và kiểm tra kết nối là giao diện tiếng Việt (chưa có ảnh en), đã ghi chú dưới ảnh.

@@ -9,7 +9,8 @@
 S3 Storage is an EzyPlatform plugin (admin plugin and web plugin) that stores
 media files on Amazon S3 or any S3-compatible service (MinIO, Cloudflare R2,
 Wasabi...) instead of the local `upload/` folder. Public media are served
-through a redirect to a public or CDN URL. Private media are served through a
+through a redirect to a public or CDN URL (from version 1.0.2, through a signed link
+when `public/` cannot be read without credentials, which a CDN does not cache). Private media are served through a
 short-lived signed link, and only to people allowed to see them.
 
 ### Requirements
@@ -17,7 +18,11 @@ short-lived signed link, and only to people allowed to see them.
 - EzyPlatform 1.6.x built on EzyPlatform SDK 0.0.2 (tested on 1.6.3).
 - Java 8.
 - An S3-compatible bucket, plus an access key and secret key that can read,
-  write and delete objects in it. Only MinIO has been tested.
+  write and delete objects in it. MinIO and Cloudflare R2 have been tested (R2 on
+  16 December 2026, version 1.0.2 inside EzyPlatform 1.6.3); AWS S3 and Wasabi
+  have not. R2 has no bucket policy and does not need one: from version 1.0.2
+  public media are shown through signed links when `public/` cannot be read
+  without credentials, see the user guide.
 
 ### Install
 
@@ -140,7 +145,8 @@ above.
 S3 Storage là plugin EzyPlatform (gồm admin plugin và web plugin) lưu tệp media
 lên Amazon S3 hoặc dịch vụ tương thích S3 (MinIO, Cloudflare R2, Wasabi...) thay
 cho thư mục `upload/` trên máy chủ. Media công khai được trả về bằng lệnh
-chuyển hướng tới URL công khai hoặc CDN. Media riêng tư được trả về bằng link ký
+chuyển hướng tới URL công khai hoặc CDN (từ bản 1.0.2, tới link ký khi `public/`
+không đọc được mà không cần đăng nhập, CDN không cache link này). Media riêng tư được trả về bằng link ký
 có thời hạn, và chỉ cho người có quyền xem.
 
 ### Yêu cầu
@@ -148,7 +154,10 @@ có thời hạn, và chỉ cho người có quyền xem.
 - EzyPlatform 1.6.x dựng trên EzyPlatform SDK 0.0.2 (đã thử trên 1.6.3).
 - Java 8.
 - Một bucket tương thích S3, cùng access key và secret key có quyền đọc, ghi và
-  xoá object trong bucket đó. Mới chỉ thử với MinIO.
+  xoá object trong bucket đó. Đã thử với MinIO và Cloudflare R2 (R2 ngày 16/12/2026, bản 1.0.2 trong EzyPlatform
+  1.6.3); AWS S3 và Wasabi chưa thử. R2 không có bucket policy và cũng không cần: từ
+  bản 1.0.2 media công khai xem được qua link có ký khi `public/` không đọc được mà
+  không cần đăng nhập, xem hướng dẫn sử dụng.
 
 ### Cài đặt
 

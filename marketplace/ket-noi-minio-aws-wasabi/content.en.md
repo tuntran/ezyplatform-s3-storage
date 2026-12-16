@@ -2,16 +2,34 @@ Each S3-compatible storage service has its own endpoint, region and addressing s
 
 # Starting values per service
 
-Only **MinIO** has been fully tested with the plugin. The other rows are starting points: use **Test connection** to confirm them and check your provider's documentation.
+**MinIO** and **Cloudflare R2** have been tested with the plugin. Amazon S3 and Wasabi have not, so those two rows are only starting points: use **Test connection** to confirm them and check your provider's documentation.
 
 | Service | Endpoint | Region | Path-style | Notes |
 |---|---|---|---|---|
 | MinIO | `http://127.0.0.1:9100` (or your MinIO address) | blank or `us-east-1` | On | Tested. |
 | Amazon S3 (not tested) | `https://s3.<region>.amazonaws.com` | the bucket region, for example `ap-southeast-1` | Off | Block Public Access must allow a public bucket policy, otherwise the **Make public/ readable** button cannot work. |
 | Wasabi (not tested) | `https://s3.<region>.wasabisys.com` | the bucket region | On | Public access may need to be enabled on the account. |
-| Cloudflare R2 (not tested) | `https://<account-id>.r2.cloudflarestorage.com` | `auto` | On | R2 may not support bucket policies. If you make the whole bucket public instead, every object becomes public, including `private/`. |
+| Cloudflare R2 (tested) | `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` | `auto` | On | R2 does not support bucket policies, so the **Make public/ readable** button does not work, and you do not need it. See "Cloudflare R2" below. |
 
 For Amazon S3, if you enter the global endpoint `https://s3.amazonaws.com` together with a region other than `us-east-1`, the plugin automatically uses the regional address (`s3.<region>.amazonaws.com`). Entering the regional endpoint as in the table is still the safest choice.
+
+# Cloudflare R2
+
+On 16 December 2026 version 1.0.2 was tested inside EzyPlatform 1.6.3 with real Cloudflare R2 (region `auto`, path-style): saving the settings, enabling the plugin, uploading from the admin and from the website, viewing the image in a browser, private media, switching a media between public and private, replacing a file and deleting it (16 checks passed, 0 failed). The **Make public/ readable** button reported that R2 does not support it. AWS S3 and Wasabi have not been tested.
+
+Configuration:
+
+- **Endpoint**: `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`, replacing `<ACCOUNT_ID>` with your account ID.
+- **Region**: `auto`. **Path-style access**: on.
+- **Access key**: create an R2 API token scoped to the single bucket the plugin uses, with object read and write permission.
+
+Public media on R2:
+
+- R2 does not support bucket policies: it answers `501 NotImplemented` when the plugin reads the policy, and the plugin stops there without sending any policy write. The **Make public/ readable** button therefore does not work with R2, and the anonymous read status is **Not readable**.
+- You do not need to open anything to use R2. From version 1.0.2, public media are still shown through signed links that expire. A CDN does not cache these links. Versions before 1.0.2 could not show public media on a closed bucket such as R2.
+- If you want direct, cacheable links, attach a custom domain or enable `r2.dev` on the bucket and enter that address in the **Public or CDN base URL** field. This is optional and has a catch, described next.
+- Both options open the whole bucket, not a folder. The plugin writes a probe object under `private/` and downloads it through the public URL; if that works the status is **Private media exposed** and the plugin cannot be enabled (once enabled, saving a connection change is also blocked). So with a custom domain or `r2.dev` that opens the whole bucket the plugin cannot be enabled, because that setup would expose private, restricted and paid media.
+- Use direct links on R2 only if Cloudflare lets anonymous visitors read `<prefix>/public/` and blocks `private/`. How to do that is outside the plugin and has not been tested in this project. Click **Check again**: the status must be **Readable**.
 
 # Path-style and virtual-host
 

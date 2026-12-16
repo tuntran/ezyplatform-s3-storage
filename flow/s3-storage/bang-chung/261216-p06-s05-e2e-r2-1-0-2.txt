@@ -1,0 +1,24 @@
+# 1.0.2 trong EzyPlatform 1.6.3 thử + Cloudflare R2 thật, scripts/e2e-r2-platform.py (2026-12-16, đã che account ID, key, secret, endpoint, chữ ký)
+INFO run - r2 region=auto pathStyle=true bucket=s3-storage-plugin-e2e prefix=e2e-261216141546-b64e03eb plugin=1.0.2
+PASS  setup.save-settings                status=200 complete=True
+PASS  3h.secret-not-returned-nor-plain   apiContainsSecret=false dbContainsPlainSecret=false storedType=PASSWORD secretKeySet=True
+PASS  3a.connection-public-private-enable testConnection=True publicReadStatus=NOT_READABLE (khác PRIVATE_EXPOSED nên private/ không lộ) enable=200 active=True
+PASS  3b.open-public-read-not-supported  status=400 reason=notSupported publicReadStatus=None settingsUnchanged=true settingsPage=200
+PASS  3b.settings-intact                 active=True secretKeySet=True
+INFO 3b-detail - detail=NotImplemented
+PASS  3c.upload-admin-and-web            admin=200 web=200
+PASS  3c.keys-in-public                  adminKeyPrefix=public webKeyPrefix=public objectsExist=true
+PASS  3c.web-public-anonymous            redirect=302 cacheControl="private, no-store" signed=true keyInPublic=true download=200 contentType=image/png sha256Equal=true
+PASS  3c.admin-media-anonymous-on-web    redirect=302 cacheControl="private, no-store" signed=true keyInPublic=true download=200 contentType=image/png sha256Equal=true
+PASS  3c.admin-download-with-token       redirect=302 cacheControl="private, no-store" signed=true keyInPublic=true download=200 contentType=image/png sha256Equal=true
+PASS  3g.second-download-no-probe        firstDownloadMs=590 probeObjectsSeenDuringFirst=0 secondDownloadMs=10 probeObjectsSeenDuringSecond=0 (cùng tiến trình web, trong hạn nhớ)
+PASS  3d.unsigned-link-refused           unsignedGet=400 code=InvalidArgument bodyIsNotTheImage=true
+PASS  3e.private-media-access            uploadPrivate=200 keyInPrivate=true anonymous=404 bob=404 owner=302 ownerSha256Equal=true unsignedPrivate=400
+PASS  3f.public-private-public           unpublic=204 keyInPrivateAndOldGone=true anonymousWhilePrivate=404 public=204 keyInPublicAndPrivateGone=true
+PASS  3f.replace-file                    replace=200 newKey=true oldGone=true downloadMatchesNewSha256=true
+PASS  3f.delete-media                    firstDelete=204 anonymousAfterRemoved=404 objectKeptAfterFirst=true secondDelete=204 allObjectsGone=true
+INFO state - prefix=e2e-261216141546-b64e03eb requests={'HEAD': 15, 'GET': 19} objectsStillUnderPrefix=3 (giữ cho bước kiểm trình duyệt, cleanup sẽ xoá)
+SUMMARY pass=16 fail=0
+INFO cleanup - mediaDeleted=3 objectsDeletedDirectly=0 remainingUnderPrefix=0
+PASS  cleanup.prefix-empty               remaining=0
+PASS  cleanup.r2-key-removed-from-db     settingsOverwrittenWithLocalMinio=True dbContainsR2Values=false

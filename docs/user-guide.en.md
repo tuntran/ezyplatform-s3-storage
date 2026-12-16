@@ -30,6 +30,8 @@ administrators.
   bucket exists, put, copy, read the metadata of, and delete objects, and sign
   download links. The **Make public/ readable** button also reads and writes the
   bucket policy; skip that permission if you manage the policy yourself.
+  Cloudflare R2 does not support bucket policies, so the button does not work
+  with R2, and you do not need it: see [Cloudflare R2](#cloudflare-r2).
 - The settings page is under **S3 Storage > Settings** in the admin menu. It
   needs the `settings_management` admin permission.
 
@@ -81,10 +83,19 @@ storage error. See [Troubleshooting](#troubleshooting).
 
 ## Public access
 
-Public media are served by direct links to `<prefix>/public/` in the bucket, so
-that folder must be readable without credentials. The **Public access** card
-shows the public folder (`<bucket>/<prefix>/public/`) and its **Anonymous read**
-status:
+From version 1.0.2, public media work whether or not `<prefix>/public/` in the
+bucket can be read without credentials:
+
+- If the folder is readable, public media are linked directly to it (or to the
+  CDN URL), so browsers and your CDN can cache them.
+- If it is not readable (for example on Cloudflare R2), public media are still
+  shown, through short-lived signed links. These links are not cached by a CDN.
+
+Versions before 1.0.2 could not show public media on a bucket that does not let
+anonymous visitors read `public/`, such as R2.
+
+The **Public access** card shows the public folder (`<bucket>/<prefix>/public/`)
+and its **Anonymous read** status:
 
 - **Readable**: the plugin wrote a probe object under `public/`, downloaded it
   without credentials through the public URL (the CDN URL when one is set), and
@@ -105,10 +116,20 @@ status:
   and a later check of the saved settings finds `private/` exposed, it stays
   enabled and the page shows the warning.
 - **Not readable**: the anonymous download failed or returned other content.
+  Public media are still shown through signed links, which a CDN does not cache.
 - **Unknown**: the check could not run, for example because the settings are
   incomplete or the endpoint is unreachable.
 
 The status uses the saved settings. Click **Check again** after changing them.
+
+The website runs this check on a background thread, so no download request waits
+for it. A definite result (readable or refused) is remembered for 5 minutes and is
+still used while the check runs again; if the new check cannot reach a conclusion
+(network error, timeout, 5xx), the plugin keeps the old result and tries again after
+1 minute. While there is no result yet, direct links are used when a Public base URL
+is set and signed links otherwise. If you open or close anonymous read on `public/`
+in the provider console, the website can take up to 5 minutes to switch between
+direct links and signed links; no media is lost in between.
 
 **Make public/ readable** asks for confirmation, then changes the bucket policy:
 
@@ -120,9 +141,12 @@ The status uses the saved settings. Click **Check again** after changing them.
 
 ![Confirm dialog](screenshots/e2e/05-make-public-confirm-dialog.png)
 
-If your provider has no bucket policies, or blocks public policies (for example
-AWS S3 Block Public Access), make `<prefix>/public/` readable in the provider's
-console instead, or serve it through a CDN.
+If your provider has no bucket policies (Cloudflare R2 is a tested case: it
+answers `501 NotImplemented`), or blocks public policies (for example AWS S3
+Block Public Access), you do not have to do anything: from version 1.0.2 public
+media are shown through signed links. Make `<prefix>/public/` readable in the
+provider's console, or serve it through a CDN, only if you want direct links that
+can be cached. For R2 see [Cloudflare R2](#cloudflare-r2).
 
 ## Enable and disable
 
@@ -184,7 +208,8 @@ Media URLs stay the same: `/api/v1/media/<name>` on admin and web.
 
 | Media | Response |
 |---|---|
-| Anonymously readable, stored under `public/` | `302` to the public or CDN URL of the object |
+| Public media stored under `public/`, and `public/` is readable without credentials | `302` to the public or CDN URL of the object |
+| Public media stored under `public/`, but `public/` is not readable without credentials or has not been checked yet (from 1.0.2) | `302` to a signed link, sent with `Cache-Control: private, no-store`, so a CDN does not cache it |
 | Any other media, viewer has permission | `302` to a signed link valid for the configured expiry |
 | Viewer has no permission | `404` (the platform checks permission before the plugin runs) |
 | Not anonymously readable, but its object is not under `private/` of the current prefix yet | The plugin tries to move it and waits at most 2 seconds. If the move finished, `302` to a signed link. Otherwise `404` until the move succeeds; a signed link is never issued for such an object, because it would also reveal the public URL |
@@ -352,6 +377,9 @@ Notes:
   `Cache-Control: public, no-cache`, so browsers revalidate it and follow the
   newest key. Signed redirects use `private, no-store`. In short, the redirect
   itself is not cached, while the file it points to is cached for a long time.
+- A CDN only helps while `public/` can be read without credentials. When it
+  cannot, from version 1.0.2 public media are shown through signed links, and the
+  CDN does not cache them.
 - Let the CDN fetch the origin anonymously. Do not give it credentials for the
   whole bucket, otherwise `private/` objects become reachable through the CDN.
 - The plugin does not purge the CDN. After a media becomes private or is
@@ -365,15 +393,59 @@ Each file is uploaded to S3 in a single request, so one file can be at most
 
 ## Example endpoints
 
-Only MinIO was tested. The other rows are starting points; check your
-provider's documentation.
+MinIO and Cloudflare R2 were tested. AWS S3 and Wasabi were not, so those two
+rows are only starting points; check your provider's documentation.
 
 | Service | Endpoint | Region | Path-style | Notes |
 |---|---|---|---|---|
 | MinIO (this repository's `docker-compose.yml`) | `http://127.0.0.1:9100` | blank or `us-east-1` | On | Tested. Console at `http://127.0.0.1:9101`. |
 | AWS S3 (not tested) | `https://s3.<region>.amazonaws.com` | the bucket region, for example `ap-southeast-1` | Off | Block Public Access must allow a public bucket policy for the public-read action. |
-| Cloudflare R2 (not tested) | `https://<account-id>.r2.cloudflarestorage.com` | `auto` | On | R2 may not support bucket policies. If you make the bucket public instead, every object becomes public, including `private/`. |
+| Cloudflare R2 (tested) | `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` | `auto` | On | R2 does not support bucket policies, so the **Make public/ readable** button does not work, and you do not need it. See [Cloudflare R2](#cloudflare-r2). |
 | Wasabi (not tested) | `https://s3.<region>.wasabisys.com` | the bucket region | On | Public access may need to be enabled on the account. |
+
+### Cloudflare R2
+
+On 16 December 2026 version 1.0.2 was tested inside EzyPlatform 1.6.3 with real
+Cloudflare R2 (region `auto`, path-style): saving the settings, enabling the
+plugin, uploading from the admin and from the website, viewing the image in a
+browser, private media, switching a media between public and private, replacing
+a file and deleting it (16 checks passed, 0 failed). The **Make public/
+readable** button reported that R2 does not support it. The end-to-end script
+against MinIO passed 64 of 64 checks. AWS S3 and Wasabi have not been tested.
+
+Configuration:
+
+- **Endpoint**: `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`, replacing
+  `<ACCOUNT_ID>` with your account ID.
+- **Region**: `auto`. **Path-style access**: on.
+- **Access key**: create an R2 API token scoped to the single bucket the plugin
+  uses, with object read and write permission.
+
+Public media on R2:
+
+- R2 does not support bucket policies: it answers `501 NotImplemented` when the
+  plugin reads the policy, and the plugin stops there without sending any policy
+  write. The **Make public/ readable** button therefore does not work with R2.
+  The page reports that the service does not support it and the anonymous read
+  status is **Not readable**.
+- You do not need to open anything to use R2. From version 1.0.2, when `public/`
+  cannot be read without credentials, public media are still shown through
+  signed links that expire. A CDN does not cache these links. Earlier versions
+  could not show public media on a closed bucket such as R2.
+- If you want direct, cacheable links, attach a custom domain or enable `r2.dev`
+  on the bucket and enter that address in **Public or CDN base URL**. This is
+  optional and has a catch, described next.
+- A custom domain and `r2.dev` both open the whole bucket, not a folder. The plugin
+  writes a probe object under `private/` and downloads it through the public URL;
+  if that works the status is **Private media exposed** and the plugin cannot be
+  enabled (the switch reports an error; once enabled, saving a connection change is
+  also blocked). So with a custom domain or `r2.dev` that opens the whole bucket
+  the plugin cannot be enabled. This is by design, because that setup would expose
+  private, restricted and paid media.
+- Use direct links on R2 only if Cloudflare lets anonymous visitors read
+  `<prefix>/public/` and blocks `private/`. How to do that is outside the plugin
+  and has not been tested in this project. Click **Check again**: the status must
+  be **Readable**.
 
 ## Troubleshooting
 
@@ -383,7 +455,7 @@ provider's documentation.
 | "Invalid access key or secret key" | The service rejected the keys. Re-enter both. |
 | "Bucket not found" | Bucket name or region is wrong, or the bucket does not exist. The plugin does not create buckets. |
 | "Cannot reach the endpoint" | Wrong host or port, firewall, or `http`/`https` mismatch. The endpoint must be reachable from the EzyPlatform server. |
-| Anonymous read is "Not readable" | `public/` is not public. Use **Make public/ readable**, or change the policy in the provider console. With a CDN URL, also check the CDN origin. |
+| Anonymous read is "Not readable" | `public/` cannot be read without credentials. Public media still work through signed links (from version 1.0.2), but a CDN does not cache them. For direct, cacheable links use **Make public/ readable**, or change the policy in the provider console; with a CDN URL, also check the CDN origin. After a change, allow up to 5 minutes for the website to notice. |
 | "Could not change the bucket policy" | The key lacks policy permissions, or the provider blocks public policies. Change the policy in the provider console. |
 | Cannot enable | Save complete settings first, then fix the connection test. |
 | Web upload rejected with `fileUpload: disabled` | Set `resources.upload.enable=true` in `web/settings/config.properties` and restart web. |

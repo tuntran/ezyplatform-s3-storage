@@ -1,6 +1,7 @@
 package com.tuntran.ezyplatform.s3storage.client;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tuntran.ezyplatform.s3storage.client.S3StoragePublicReadMemo.Outcome;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageObjectInfo;
 import com.tuntran.ezyplatform.s3storage.model.S3StorageSettings;
 import com.tuntran.ezyplatform.s3storage.util.S3StorageLocations;
@@ -19,11 +20,15 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.LongSupplier;
 
 import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.DEFAULT_PRESIGN_EXPIRY_SECONDS;
 import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.MAX_PRESIGN_EXPIRY_SECONDS;
+import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.PUBLIC_READ_RETRY_TTL_MILLIS;
+import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.PUBLIC_READ_RESULT_TTL_MILLIS;
 import static com.tuntran.ezyplatform.s3storage.constant.S3StorageConstants.MIN_PRESIGN_EXPIRY_SECONDS;
-import static com.tuntran.ezyplatform.s3storage.client.S3ClientUtils.anonymousGet;
+import static com.tuntran.ezyplatform.s3storage.client.S3ClientUtils.anonymousRead;
+import static com.tuntran.ezyplatform.s3storage.client.S3ClientUtils.describe;
 import static com.tuntran.ezyplatform.s3storage.client.S3ClientUtils.newProbeName;
 import static com.tuntran.ezyplatform.s3storage.client.S3ClientUtils.unquote;
 import static com.tuntran.ezyplatform.s3storage.client.S3ClientUtils.withHeaders;
@@ -38,6 +43,7 @@ public class S3StorageClient extends EzyLoggable implements AutoCloseable {
     public static final String PROBE_CONTENT_TYPE = "text/plain";
     public static final String PROBE_CACHE_CONTROL = "no-store";
     public static final int ANONYMOUS_READ_TIMEOUT_MILLIS = 10000;
+    public static final int BACKGROUND_PROBE_TIMEOUT_MILLIS = 3000;
     public static final int MAX_PROBE_BODY_LENGTH = 1024;
     private static final Set<String> NOT_FOUND_CODES = new HashSet<>(
         Arrays.asList("NoSuchKey", "NoSuchObject", "NotFound", "ResourceNotFound")
@@ -51,12 +57,27 @@ public class S3StorageClient extends EzyLoggable implements AutoCloseable {
     private final ObjectMapper objectMapper;
     private final String bucket;
     private final String prefix;
+    private final S3StoragePublicReadMemo publicReadMemo;
 
     public S3StorageClient(
         S3HttpClient httpClient,
         S3StorageSettings settings,
         ObjectMapper objectMapper
     ) {
+        this(httpClient, settings, objectMapper, System::currentTimeMillis);
+    }
+
+    public S3StorageClient(
+        S3HttpClient httpClient,
+        S3StorageSettings settings,
+        ObjectMapper objectMapper,
+        LongSupplier clock
+    ) {
+        this.publicReadMemo = new S3StoragePublicReadMemo(
+            clock,
+            PUBLIC_READ_RESULT_TTL_MILLIS,
+            PUBLIC_READ_RETRY_TTL_MILLIS
+        );
         this.httpClient = httpClient;
         this.settings = settings;
         this.objectMapper = objectMapper;
@@ -297,29 +318,95 @@ public class S3StorageClient extends EzyLoggable implements AutoCloseable {
     }
 
     public boolean isPublicPrefixReadable() {
-        return isAnonymouslyReadable(S3StorageObjectKeys.publicKeyPrefix(prefix), false);
+        Outcome outcome = probeAnonymousRead(
+            S3StorageObjectKeys.publicKeyPrefix(prefix),
+            false,
+            ANONYMOUS_READ_TIMEOUT_MILLIS,
+            0
+        );
+        if (outcome != Outcome.UNKNOWN) {
+            publicReadMemo.record(outcome == Outcome.READABLE);
+        }
+        return outcome == Outcome.READABLE;
+    }
+
+    public boolean canServePublicUrl() {
+        Outcome outcome = publicReadMemo.get(
+            () -> probeAnonymousRead(
+                S3StorageObjectKeys.publicKeyPrefix(prefix),
+                false,
+                BACKGROUND_PROBE_TIMEOUT_MILLIS,
+                BACKGROUND_PROBE_TIMEOUT_MILLIS
+            )
+        );
+        if (outcome == Outcome.UNKNOWN) {
+            return !isBlank(settings.getPublicBaseUrl());
+        }
+        return outcome == Outcome.READABLE;
     }
 
     public boolean isPrivatePrefixReadable() {
-        return isAnonymouslyReadable(
+        return probeAnonymousRead(
             S3StorageObjectKeys.visibilityPrefix(prefix, false) + "/",
-            true
-        );
+            true,
+            ANONYMOUS_READ_TIMEOUT_MILLIS,
+            0
+        ) == Outcome.READABLE;
     }
 
-    private boolean isAnonymouslyReadable(String keyPrefix, boolean alsoProbeOrigin) {
+    private Outcome probeAnonymousRead(
+        String keyPrefix,
+        boolean alsoProbeOrigin,
+        int readTimeoutMillis,
+        int requestTimeoutMillis
+    ) {
         String probeKey = keyPrefix + newProbeName();
         byte[] content = probeKey.getBytes(StandardCharsets.UTF_8);
-        putObject(content, probeKey, PROBE_CONTENT_TYPE, PROBE_CACHE_CONTROL);
         try {
-            if (Arrays.equals(content, anonymousGet(publicUrl(probeKey)))) {
-                return true;
-            }
-            return alsoProbeOrigin
+            executeProbeRequest(
+                withHeaders(
+                    new S3Request(HttpMethod.PUT, probeKey),
+                    PROBE_CONTENT_TYPE,
+                    PROBE_CACHE_CONTROL
+                ).body(content),
+                requestTimeoutMillis,
+                "put object",
+                probeKey
+            );
+            Outcome outcome = anonymousRead(publicUrl(probeKey), content, readTimeoutMillis);
+            if (outcome != Outcome.READABLE
+                && alsoProbeOrigin
                 && !isBlank(settings.getPublicBaseUrl())
-                && Arrays.equals(content, anonymousGet(originUrl(probeKey)));
+                && anonymousRead(originUrl(probeKey), content, readTimeoutMillis)
+                == Outcome.READABLE
+            ) {
+                return Outcome.READABLE;
+            }
+            return outcome;
         } finally {
-            removeObjectQuietly(probeKey);
+            try {
+                executeProbeRequest(
+                    new S3Request(HttpMethod.DELETE, probeKey),
+                    requestTimeoutMillis,
+                    "remove object",
+                    probeKey
+                );
+            } catch (S3StorageException e) {
+                logger.warn("remove probe object: {} error", probeKey, e);
+            }
+        }
+    }
+
+    private void executeProbeRequest(
+        S3Request request,
+        int timeoutMillis,
+        String action,
+        String key
+    ) {
+        try {
+            httpClient.execute(request.timeoutMillis(timeoutMillis));
+        } catch (Exception e) {
+            throw newException(action, key, e);
         }
     }
 
@@ -373,6 +460,7 @@ public class S3StorageClient extends EzyLoggable implements AutoCloseable {
 
     @Override
     public void close() {
+        publicReadMemo.close();
     }
 
     public static int normalizeExpirySeconds(int expirySeconds) {
@@ -385,26 +473,10 @@ public class S3StorageClient extends EzyLoggable implements AutoCloseable {
         );
     }
 
-    private void removeObjectQuietly(String key) {
-        try {
-            removeObject(key);
-        } catch (S3StorageException e) {
-            logger.warn("remove probe object: {} error", key, e);
-        }
-    }
-
     private S3StorageException newException(String action, String key, Exception e) {
         return new S3StorageException(
             "can not " + action + ": " + key + " in bucket: " + bucket + ", " + describe(e),
             e
         );
-    }
-
-    private static String describe(Exception e) {
-        if (e instanceof S3ErrorResponseException) {
-            S3ErrorResponseException error = (S3ErrorResponseException) e;
-            return error.getCode() + ": " + error.getMessage();
-        }
-        return e.getClass().getSimpleName() + ": " + e.getMessage();
     }
 }

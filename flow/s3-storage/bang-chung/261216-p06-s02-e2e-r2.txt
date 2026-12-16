@@ -1,0 +1,28 @@
+== e2e endpoint ngoài ==
+profile: r2
+bucket: s3-storage-plugin-e2e
+maven exit: 0
+-- báo cáo của bộ test --
+INFO run - profile=r2 region=auto pathStyle=true bucket=s3-storage-plugin-e2e prefix=e2e-261216115712-03074003
+PASS connection - head bucket and probe write/delete inside the run prefix
+PASS upload-download-delete - size=65543 bytes compared equal, deleted
+PASS list-pagination - 5 objects over pages of 2, sibling prefix not mixed in
+PASS special-character-keys - put, get, copy, list, presigned get/put, delete with a special key
+PASS presigned-url - valid=200 tampered=403 put=200 expiry=60s checked at the end
+PASS wrong-secret - rejected: status=403 code=AccessDenied
+INFO bucket-policy-request - GET ?policy, then PUT ?policy merged with one read statement for bucket/e2e-261216115712-03074003/public/* only; the original policy is kept locally and restored when the server accepts the change
+PASS bucket-policy - server refused the policy (get status=501 code=NotImplemented), publicReadable=false privateReadable=false
+SKIP missing-bucket-connection - needs a second bucket name; only the bucket s3-storage-plugin-e2e may be used on an external endpoint, covered by the MinIO e2e
+SKIP bucket-without-policy - creates and deletes a bucket, not allowed on an external endpoint
+SKIP whole-bucket-policy-exposes-private - writes a policy for the whole bucket, only valid on the throwaway MinIO bucket
+SKIP platform-e2e-verify-sh - drives MinIO through docker exec mc and a local EzyPlatform; MinIO only
+PASS presigned-url-expires - refused with 403 after 66s on a 60s url
+INFO cleanup - recorded keys=16 deleted=16 failed=0 leftover after cleanup=0
+PASS cleanup - run prefix is empty
+INFO requests - {DELETE object=23, GET bucket?list-type=7, GET bucket?policy=2, GET object=2, HEAD bucket=1, HEAD object=11, PUT object=14}
+PASS guard - every request stayed inside the bucket and the run prefix, no list-buckets, create-bucket or delete-bucket
+SUMMARY pass=10 fail=0 skip=4
+-- tóm tắt Maven --
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 85.91 s -- in com.tuntran.ezyplatform.s3storage.test.client.remote.S3ExternalEndpointE2ETest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS

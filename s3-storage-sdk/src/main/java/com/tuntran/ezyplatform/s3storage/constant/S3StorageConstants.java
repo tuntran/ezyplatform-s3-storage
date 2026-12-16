@@ -28,6 +28,8 @@ public final class S3StorageConstants {
     public static final long REQUEST_SYNC_INTERVAL_MILLIS = 30 * 1000L;
     public static final int MAX_VISIBILITY_SYNC_ROUNDS = 4;
     public static final long RETIRED_CLIENT_CLOSE_DELAY_MILLIS = 10 * 60 * 1000L;
+    public static final long PUBLIC_READ_RESULT_TTL_MILLIS = 5 * 60 * 1000L;
+    public static final long PUBLIC_READ_RETRY_TTL_MILLIS = 60 * 1000L;
     public static final int MAX_OBJECT_KEY_LENGTH = 300;
     public static final String TEMP_FOLDER_NAME = "s3-storage";
     public static final String PUBLIC_OBJECT_CACHE_CONTROL = "public, max-age=31536000, immutable";

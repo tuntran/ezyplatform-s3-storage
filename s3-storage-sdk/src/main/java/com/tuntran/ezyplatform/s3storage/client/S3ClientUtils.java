@@ -1,5 +1,6 @@
 package com.tuntran.ezyplatform.s3storage.client;
 
+import com.tuntran.ezyplatform.s3storage.client.S3StoragePublicReadMemo.Outcome;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -8,9 +9,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.Arrays;
 import java.util.UUID;
 
-import static com.tuntran.ezyplatform.s3storage.client.S3StorageClient.ANONYMOUS_READ_TIMEOUT_MILLIS;
 import static com.tuntran.ezyplatform.s3storage.client.S3StorageClient.HEADER_CACHE_CONTROL;
 import static com.tuntran.ezyplatform.s3storage.client.S3StorageClient.HEADER_CONTENT_TYPE;
 import static com.tuntran.ezyplatform.s3storage.client.S3StorageClient.MAX_PROBE_BODY_LENGTH;
@@ -19,27 +20,43 @@ import static com.tvd12.ezyfox.io.EzyStrings.isBlank;
 
 final class S3ClientUtils {
 
+    private static final int TOO_MANY_REQUESTS = 429;
     private static final Logger LOGGER = LoggerFactory.getLogger(S3ClientUtils.class);
 
     private S3ClientUtils() {}
 
-    static byte[] anonymousGet(String url) {
+    static String describe(Exception e) {
+        if (e instanceof S3ErrorResponseException) {
+            S3ErrorResponseException error = (S3ErrorResponseException) e;
+            return error.getCode() + ": " + error.getMessage();
+        }
+        return e.getClass().getSimpleName() + ": " + e.getMessage();
+    }
+
+    static Outcome anonymousRead(String url, byte[] expected, int timeoutMillis) {
         HttpURLConnection connection = null;
         try {
             connection = (HttpURLConnection) new URL(url).openConnection();
             connection.setRequestMethod("GET");
-            connection.setConnectTimeout(ANONYMOUS_READ_TIMEOUT_MILLIS);
-            connection.setReadTimeout(ANONYMOUS_READ_TIMEOUT_MILLIS);
+            connection.setConnectTimeout(timeoutMillis);
+            connection.setReadTimeout(timeoutMillis);
             connection.setUseCaches(false);
-            if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
-                return null;
+            int status = connection.getResponseCode();
+            if (status == HttpURLConnection.HTTP_OK) {
+                try (InputStream inputStream = connection.getInputStream()) {
+                    return Arrays.equals(expected, readAtMost(inputStream))
+                        ? Outcome.READABLE
+                        : Outcome.DENIED;
+                }
             }
-            try (InputStream inputStream = connection.getInputStream()) {
-                return readAtMost(inputStream);
+            if (status == TOO_MANY_REQUESTS || status >= HttpURLConnection.HTTP_INTERNAL_ERROR) {
+                LOGGER.info("anonymous get: {} status: {}", url, status);
+                return Outcome.UNKNOWN;
             }
+            return Outcome.DENIED;
         } catch (IOException e) {
             LOGGER.info("anonymous get: {} error: {}", url, e.getMessage());
-            return null;
+            return Outcome.UNKNOWN;
         } finally {
             if (connection != null) {
                 connection.disconnect();

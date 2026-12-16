@@ -2,16 +2,34 @@ Mỗi dịch vụ lưu trữ tương thích S3 có endpoint, region và kiểu �
 
 # Giá trị gợi ý cho từng dịch vụ
 
-Chỉ **MinIO** đã được thử nghiệm đầy đủ với plugin. Các dòng còn lại là điểm xuất phát: hãy dùng **Kiểm tra kết nối** để xác nhận, và đối chiếu với tài liệu của nhà cung cấp.
+**MinIO** và **Cloudflare R2** đã được thử nghiệm với plugin. Amazon S3 và Wasabi chưa thử, hai dòng đó chỉ là điểm xuất phát: hãy dùng **Kiểm tra kết nối** để xác nhận, và đối chiếu với tài liệu của nhà cung cấp.
 
 | Dịch vụ | Endpoint | Region | Path-style | Ghi chú |
 |---|---|---|---|---|
 | MinIO | `http://127.0.0.1:9100` (hoặc địa chỉ MinIO của bạn) | để trống hoặc `us-east-1` | Bật | Đã thử nghiệm. |
 | Amazon S3 (chưa thử) | `https://s3.<region>.amazonaws.com` | region của bucket, ví dụ `ap-southeast-1` | Tắt | Cần tắt chế độ chặn truy cập công khai (Block Public Access) cho chính sách đọc công khai thì nút **Mở quyền đọc public/** mới có tác dụng. |
 | Wasabi (chưa thử) | `https://s3.<region>.wasabisys.com` | region của bucket | Bật | Có thể cần bật truy cập công khai ở tài khoản. |
-| Cloudflare R2 (chưa thử) | `https://<account-id>.r2.cloudflarestorage.com` | `auto` | Bật | R2 có thể không hỗ trợ bucket policy. Nếu bạn mở công khai cả bucket thì mọi object đều công khai, kể cả `private/`. |
+| Cloudflare R2 (đã thử) | `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` | `auto` | Bật | R2 không hỗ trợ bucket policy nên nút **Mở quyền đọc public/** không dùng được, và bạn cũng không cần nó. Xem mục "Cloudflare R2" bên dưới. |
 
 Với Amazon S3, nếu bạn nhập endpoint chung `https://s3.amazonaws.com` cùng một region khác `us-east-1`, plugin tự dùng địa chỉ theo region (`s3.<region>.amazonaws.com`). Cách ổn nhất vẫn là nhập luôn endpoint theo region như bảng trên.
+
+# Cloudflare R2
+
+Ngày 16/12/2026 bản 1.0.2 đã được thử trong EzyPlatform 1.6.3 với Cloudflare R2 thật (region `auto`, path-style): lưu cài đặt, bật plugin, upload từ admin và từ website, xem ảnh trong trình duyệt, media riêng tư, đổi media giữa công khai và riêng tư, thay file và xoá (16 mục đạt, 0 mục trượt). Nút **Mở quyền đọc public/** báo R2 không hỗ trợ. AWS S3 và Wasabi chưa thử.
+
+Cấu hình:
+
+- **Endpoint**: `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`, thay `<ACCOUNT_ID>` bằng account ID của bạn.
+- **Region**: `auto`. **Truy cập kiểu path-style**: bật.
+- **Access key**: tạo API token R2 chỉ cấp quyền cho đúng một bucket (bucket của plugin), quyền đọc và ghi object.
+
+Media công khai trên R2:
+
+- R2 không hỗ trợ bucket policy: nó trả `501 NotImplemented` khi plugin đọc policy, và plugin dừng ở đó, không gửi lệnh ghi policy. Nút **Mở quyền đọc public/** vì vậy không dùng được với R2, và trạng thái đọc ẩn danh là **Không đọc được**.
+- Bạn không cần mở gì để dùng R2. Từ bản 1.0.2, media công khai vẫn xem được qua link có ký, có hạn. CDN không cache các link này. Các bản trước 1.0.2 không hiển thị được media công khai trên bucket đóng như R2.
+- Nếu muốn link trực tiếp, cache được, gắn tên miền tuỳ chỉnh hoặc bật `r2.dev` cho bucket rồi điền địa chỉ đó vào ô **URL công khai hoặc CDN**. Cách này không bắt buộc và có một điểm cần lưu ý, nêu ngay dưới đây.
+- Cả hai cách đều mở cả bucket, không giới hạn theo thư mục. Plugin ghi một object thử vào `private/` rồi tải nó qua URL công khai; nếu tải được, trạng thái là **Media riêng tư bị lộ** và plugin không bật được (khi đã bật, lưu thay đổi kết nối cũng bị chặn). Vậy với tên miền hoặc `r2.dev` mở cả bucket, plugin không bật được, vì mở như vậy làm lộ media riêng tư, media hạn chế và media trả phí.
+- Chỉ dùng link trực tiếp trên R2 khi phía Cloudflare chỉ cho đọc ẩn danh `<tiền tố>/public/` và chặn `private/`. Cách làm đó nằm ngoài plugin và chưa được thử trong dự án này. Bấm **Kiểm tra lại**: trạng thái phải là **Đọc được**.
 
 # Path-style và virtual-host
 
