@@ -28,10 +28,11 @@ Images
              rsvg-convert -w 1640 -h 720 banner.svg -o banner.png
 
 Bundle
-- File:    marketplace/s3-storage-1.0.1.zip  (copy of target/project/s3-storage-1.0.1.zip)
-- Version: 1.0.1
-- Size:    283609 bytes (about 277 KiB, limit about 30 MB; 1.0.0 was 19518118)
-- SHA-256: 5cc0437dc76e11206cfad938c0f6b85c9945be65e9035c55a99e8f3875e06d86
+- File:    target/project/s3-storage-1.0.2.zip  (built from the release tag; the
+           market-publish workflow builds and uploads it)
+- Version: 1.0.2
+- Size and SHA-256: not recorded here; read them from the build output of the
+  version being published.
 - Built with: mvn -pl . clean install; mvn -pl s3-storage-sdk clean install;
   mvn -pl s3-storage-admin-plugin clean install -Pexport,!test;
   mvn -pl s3-storage-web-plugin clean install -Pexport,!test; ezy.sh package
@@ -39,7 +40,7 @@ Bundle
   the default "test" profile writes platform settings into target/classes.
 
 Release notes
-- marketplace/notes-1.0.1.txt (English + Vietnamese, under 3000 chars)
+- marketplace/notes-1.0.2.txt (English + Vietnamese, under 3000 chars)
 
 Commands (market skill, scripts/ezymarket.py), run only after owner approval
   1. python3 <skill-dir>/scripts/ezymarket.py login        (owner approves in browser)
@@ -49,8 +50,8 @@ Commands (market skill, scripts/ezymarket.py), run only after owner approval
      (put the returned ids into iconImageId / bannerImageId in project.json)
   4. Show project.json to the owner, then:
      python3 <skill-dir>/scripts/ezymarket.py create --json marketplace/project.json
-  5. python3 <skill-dir>/scripts/ezymarket.py upload-version --name s3-storage --version 1.0.1 \
-       --zip marketplace/s3-storage-1.0.1.zip --notes-file marketplace/notes-1.0.1.txt
+  5. python3 <skill-dir>/scripts/ezymarket.py upload-version --name s3-storage --version 1.0.2 \
+       --zip target/project/s3-storage-1.0.2.zip --notes-file marketplace/notes-1.0.2.txt
   6. python3 <skill-dir>/scripts/ezymarket.py status --name s3-storage   (wait for RELEASABLE)
   7. After owner confirms: python3 <skill-dir>/scripts/ezymarket.py release --name s3-storage
   8. Verify: curl -s https://ezyplatform.com/api/v1/released-projects/s3-storage

@@ -11,7 +11,8 @@ Mỗi tệp được lưu với đường dẫn `<tiền tố>/<public|private>/
 
 | Media | Kết quả |
 |---|---|
-| Đọc ẩn danh được, nằm trong `public/` | Chuyển tới địa chỉ công khai hoặc CDN của tệp. |
+| Media công khai nằm trong `public/`, và `public/` đọc được không cần đăng nhập | Chuyển tới địa chỉ công khai hoặc CDN của tệp. |
+| Media công khai nằm trong `public/`, nhưng `public/` không đọc được không cần đăng nhập (từ bản 1.0.2) | Chuyển tới link ký. Link gửi kèm `private, no-store` nên CDN không cache. |
 | Loại khác, người xem có quyền | Chuyển tới link ký có thời hạn theo ô **Thời hạn link ký**. |
 | Người xem không có quyền | 404 (nền tảng kiểm tra quyền trước). |
 
@@ -19,22 +20,22 @@ Mở tệp riêng tư mà không có chữ ký thì dịch vụ lưu trữ từ 
 
 # Chuẩn bị thư mục public/
 
-Vì tệp công khai được phục vụ bằng link trực tiếp, `<tiền tố>/public/` phải đọc được mà không cần đăng nhập. Thẻ **Truy cập công khai** hiện thư mục này và trạng thái **Đọc ẩn danh**.
+Khi `<tiền tố>/public/` đọc được mà không cần đăng nhập, tệp công khai được phục vụ bằng link trực tiếp mà trình duyệt và CDN cache được. Từ bản 1.0.2, khi thư mục này không đọc được (ví dụ trên Cloudflare R2), tệp công khai vẫn xem được qua link có ký, có hạn và CDN không cache; các bản trước 1.0.2 không hiển thị được. Vì vậy bạn chỉ cần mở `public/` nếu muốn link trực tiếp, cache được. Thẻ **Truy cập công khai** hiện thư mục này và trạng thái **Đọc ẩn danh**. Plugin nhớ kết quả kiểm tra 5 phút, nên sau khi bạn đổi quyền ở trang quản lý của nhà cung cấp, website có thể mất tối đa 5 phút mới chuyển.
 
 ![Thẻ Truy cập công khai](media/s3-storage-public-readable.png)
 
 - **Đọc được**: plugin đã ghi một object thử vào `public/`, tải lại không cần khoá và nhận đúng nội dung, rồi xoá object thử.
 - **Media riêng tư đang bị lộ** (màu đỏ): thư mục `private/` cũng đọc được không cần khoá, thường do một chính sách hoặc ACL mở công khai cả bucket, hoặc do nguồn CDN ký mọi yêu cầu. Khi đó media riêng tư, bị hạn chế và trả phí có thể bị đọc bởi bất kỳ ai biết đường dẫn. Hãy gỡ quy tắc đó ở trang quản lý của nhà cung cấp rồi bấm **Kiểm tra lại**. Trong lúc trạng thái này còn, bạn không bật được plugin, và không lưu được thay đổi cài đặt làm lộ `private/`.
-- **Không đọc được**: tải ẩn danh thất bại hoặc trả về nội dung khác.
+- **Không đọc được**: tải ẩn danh thất bại hoặc trả về nội dung khác. Media công khai vẫn xem được qua link có ký.
 - **Không rõ**: không kiểm tra được, ví dụ cài đặt chưa đủ hoặc không kết nối được endpoint.
 
 Trạng thái dùng cài đặt đã lưu, nên hãy bấm **Kiểm tra lại** sau khi đổi cài đặt.
 
-Nếu trạng thái là **Không đọc được**, bấm **Mở quyền đọc public/** và xác nhận. Plugin chỉ thêm một câu lệnh có `Sid` là `S3StoragePublicRead` vào bucket policy, cho phép mọi người đọc (`s3:GetObject`) đúng `<bucket>/<tiền tố>/public/*`. Các câu lệnh khác của policy được giữ nguyên, chạy lại chỉ thay câu lệnh này, còn `private/` và phần còn lại của bucket vẫn được bảo vệ.
+Nếu trạng thái là **Không đọc được** và bạn muốn link trực tiếp, bấm **Mở quyền đọc public/** và xác nhận. Plugin chỉ thêm một câu lệnh có `Sid` là `S3StoragePublicRead` vào bucket policy, cho phép mọi người đọc (`s3:GetObject`) đúng `<bucket>/<tiền tố>/public/*`. Các câu lệnh khác của policy được giữ nguyên, chạy lại chỉ thay câu lệnh này, còn `private/` và phần còn lại của bucket vẫn được bảo vệ.
 
 ![Hộp thoại xác nhận](media/s3-storage-make-public-confirm.png)
 
-Nếu nhà cung cấp không có bucket policy hoặc chặn policy công khai (ví dụ Block Public Access của Amazon S3), hãy mở quyền đọc `<tiền tố>/public/` ở trang quản lý của nhà cung cấp, hoặc phục vụ qua CDN.
+Nếu nhà cung cấp không có bucket policy hoặc chặn policy công khai (ví dụ Block Public Access của Amazon S3), bạn có thể mở quyền đọc `<tiền tố>/public/` ở trang quản lý của nhà cung cấp, hoặc phục vụ qua CDN; nếu không thì không cần làm gì, media công khai dùng link có ký.
 
 # Đổi chế độ công khai và riêng tư
 

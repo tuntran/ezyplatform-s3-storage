@@ -25,10 +25,11 @@ Chủ nhân quyết định: kiểm plugin với Cloudflare R2 thật trước. 
 - Lát 6.3 (phần tài liệu): README, `docs/`, `marketplace/` đã cập nhật theo kết quả R2. Phần đăng 1.0.1 bỏ theo quyết định ngày 16/12/2026.
 - Lát 6.4: sửa `S3StorageMediaUpDownloader` chỉ redirect tới link không ký khi `public/` đã kiểm là đọc được (kết quả có nhớ); còn lại dùng link có ký; số phiên bản 1.0.2; chữ trang admin. Xem file lát.
 - Lát 6.5: chạy 1.0.2 trong EzyPlatform thử với R2 thật ngày 16/12/2026: e2e-verify với MinIO 64/64; với R2 qua admin và web thật 16 đạt, 0 trượt (media công khai ra link có ký `private, no-store`, nút mở quyền báo không hỗ trợ, media riêng tư và secret đạt); đã dọn tiền tố. Xem file lát.
+- Lát 6.6 (phần tài liệu): README, `docs/`, `marketplace/` khớp 1.0.2 và kết quả R2, có `notes-1.0.2.txt`, `PUBLISHING.txt` sang 1.0.2. Chủ nhân đã duyệt đăng 1.0.2 nếu đạt hết (16/12/2026 14:09).
 
 ## Còn thiếu / rủi ro
 - Tag `v1.0.1` đã có trên commit `d4ad0e4`; KHÔNG dời tag. 1.0.1 không đăng (quyết định 16/12/2026).
-- Tài liệu (README, `docs/`, `marketplace/`) hiện còn nói theo 1.0.1 và cho rằng R2 không dùng được media công khai nếu chưa mở `public/`; phải sửa theo 1.0.2 ở lát 6.6.
+- Tài liệu (README, `docs/`, `marketplace/`) đã sửa theo 1.0.2 ở lát 6.6 (xong phần tài liệu); còn review mã, merge, tag và đăng chợ.
 - Bản 1.0.0 (cùng code với 1.0.1, chỉ khác số) đã phát hành trên chợ ngày 15/12/2026.
 - Key R2 chỉ do chủ nhân cấp qua biến môi trường hoặc file; không ghi vào repo, log hay bằng chứng.
 

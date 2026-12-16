@@ -2,7 +2,7 @@
 <h3>Tính năng</h3>
 <ul>
 <li>Upload từ thư viện media ở trang quản trị và từ website đi thẳng lên bucket; giới hạn kích thước, hạn mức dung lượng và tự giảm dung lượng ảnh của nền tảng vẫn được áp dụng.</li>
-<li>Media công khai được trả về bằng chuyển hướng 302 sang link công khai hoặc CDN của bạn, object có <code>Cache-Control</code> dài hạn.</li>
+<li>Media công khai được trả về bằng chuyển hướng 302 sang link công khai hoặc CDN của bạn, object có <code>Cache-Control</code> dài hạn. Từ bản 1.0.2, nếu <code>public/</code> không đọc được khi chưa đăng nhập (ví dụ Cloudflare R2), media công khai dùng link có ký; CDN không cache link này.</li>
 <li>Media riêng tư chỉ mở được qua link ký tạm thời, và chỉ với người được nền tảng cho phép; người khác nhận 404.</li>
 <li>Đổi media giữa công khai và riêng tư thì object được chuyển sang thư mục tương ứng; thay file thì lưu với key mới, nên không bao giờ hiện lại bản cache cũ.</li>
 <li>Xoá vĩnh viễn media thì object trên S3 cũng bị xoá.</li>
@@ -18,7 +18,7 @@
 <li>Quyền admin <code>settings_management</code> để mở trang cài đặt.</li>
 </ul>
 <h3>Tương thích</h3>
-<p>Đã kiểm thử với MinIO và Cloudflare R2 (lớp client S3 của plugin, ngày 16/12/2026). Cloudflare R2 không hỗ trợ bucket policy nên nút mở quyền đọc <code>public/</code> không dùng được với R2; muốn có link công khai thì dùng tên miền tuỳ chỉnh hoặc r2.dev cùng URL công khai, xem hướng dẫn kết nối. Chưa kiểm thử trang cài đặt và luồng upload trong EzyPlatform với R2 thật. AWS S3 và Wasabi dự kiến hoạt động được nhưng chưa được kiểm thử.</p>
+<p>Đã kiểm thử với MinIO và, ngày 16/12/2026, với Cloudflare R2 thật trong EzyPlatform 1.6.3 (bản 1.0.2: cài đặt, upload từ admin và website, xem ảnh, media riêng tư, đổi công khai/riêng tư, thay và xoá file). R2 không hỗ trợ bucket policy nên nút mở quyền đọc <code>public/</code> không dùng được, và bạn cũng không cần nó: từ bản 1.0.2 media công khai dùng link có ký. Các bản trước không hiển thị được media công khai trên bucket đóng như R2. AWS S3 và Wasabi chưa được kiểm thử.</p>
 <h3>Giới hạn</h3>
 <ul>
 <li>Không upload trực tiếp từ trình duyệt lên S3 (presigned PUT); file luôn đi qua máy chủ EzyPlatform.</li>

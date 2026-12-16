@@ -30,7 +30,7 @@ trang.
   tồn tại, ghi, sao chép, đọc thông tin và xoá object, và ký link tải. Nút
   **Mở quyền đọc public/** cần thêm quyền đọc và ghi bucket policy; bỏ quyền này
   nếu bạn tự quản lý policy. Cloudflare R2 không hỗ trợ bucket policy nên nút này
-  không dùng được với R2, xem [Cloudflare R2](#cloudflare-r2).
+  không dùng được với R2, và bạn cũng không cần nó: xem [Cloudflare R2](#cloudflare-r2).
 - Trang cài đặt nằm ở **S3 Storage > Cài đặt** trong menu admin, và cần quyền
   admin `settings_management`.
 
@@ -81,10 +81,19 @@ không hỗ trợ, hoặc lỗi khác từ dịch vụ lưu trữ. Xem
 
 ## Truy cập công khai
 
-Media công khai được phục vụ bằng link trực tiếp tới `<tiền tố>/public/` trong
-bucket, nên thư mục này phải đọc được mà không cần thông tin đăng nhập. Thẻ
-**Truy cập công khai** hiện thư mục công khai (`<bucket>/<tiền tố>/public/`) và
-trạng thái **Đọc ẩn danh**:
+Từ bản 1.0.2, media công khai dùng được dù `<tiền tố>/public/` trong bucket có
+đọc được mà không cần thông tin đăng nhập hay không:
+
+- Nếu thư mục này đọc được, media công khai được trỏ thẳng tới nó (hoặc tới URL
+  CDN), nên trình duyệt và CDN cache được.
+- Nếu không đọc được (ví dụ trên Cloudflare R2), media công khai vẫn xem được qua
+  link có ký, có hạn. CDN không cache các link này.
+
+Các bản trước 1.0.2 không hiển thị được media công khai trên bucket không cho
+khách ẩn danh đọc `public/`, như R2.
+
+Thẻ **Truy cập công khai** hiện thư mục công khai (`<bucket>/<tiền tố>/public/`)
+và trạng thái **Đọc ẩn danh**:
 
 - **Đọc được**: plugin ghi một object thử vào `public/`, tải nó về mà không cần
   thông tin đăng nhập qua URL công khai (là URL CDN nếu có đặt), và nhận lại đúng
@@ -102,11 +111,17 @@ trạng thái **Đọc ẩn danh**:
   mà vị trí mới làm lộ `private/` (hoặc không kết nối được); cài đặt đã lưu giữ nguyên.
   Nếu plugin đã bật mà lần kiểm tra sau trên cài đặt đã lưu thấy `private/` bị lộ,
   plugin vẫn chạy và trang chỉ hiện cảnh báo.
-- **Không đọc được**: tải ẩn danh thất bại hoặc trả về nội dung khác.
+- **Không đọc được**: tải ẩn danh thất bại hoặc trả về nội dung khác. Media công
+  khai vẫn xem được qua link có ký, và CDN không cache các link đó.
 - **Không rõ**: không chạy được phép kiểm tra, ví dụ vì cài đặt chưa đủ hoặc
   không kết nối được endpoint.
 
 Trạng thái dùng cài đặt đã lưu. Bấm **Kiểm tra lại** sau khi đổi cài đặt.
+
+Plugin nhớ kết quả kiểm tra này 5 phút (1 phút nếu bản thân lần kiểm tra bị lỗi).
+Nếu bạn mở hoặc đóng quyền đọc ẩn danh của `public/` trong trang của nhà cung cấp,
+website có thể mất tối đa 5 phút mới chuyển giữa link trực tiếp và link có ký;
+trong lúc đó không media nào bị mất.
 
 **Mở quyền đọc public/** hỏi xác nhận, rồi đổi bucket policy:
 
@@ -120,9 +135,10 @@ Trạng thái dùng cài đặt đã lưu. Bấm **Kiểm tra lại** sau khi đ
 
 Nếu nhà cung cấp không hỗ trợ bucket policy (Cloudflare R2 là trường hợp đã
 kiểm: trả `501 NotImplemented`), hoặc chặn policy công khai (ví dụ Block Public
-Access của AWS S3), hãy mở quyền đọc cho `<tiền tố>/public/` trong trang quản
-trị của nhà cung cấp, hoặc phục vụ thư mục này qua CDN. Với R2 xem
-[Cloudflare R2](#cloudflare-r2).
+Access của AWS S3), bạn không phải làm gì thêm: từ bản 1.0.2 media công khai vẫn
+xem được qua link có ký. Chỉ cần mở quyền đọc cho `<tiền tố>/public/` trong trang
+quản trị của nhà cung cấp, hoặc phục vụ thư mục này qua CDN, nếu bạn muốn link
+trực tiếp cache được. Với R2 xem [Cloudflare R2](#cloudflare-r2).
 
 ## Bật và tắt
 
@@ -183,7 +199,8 @@ URL media giữ nguyên: `/api/v1/media/<tên>` ở admin và web.
 
 | Media | Phản hồi |
 |---|---|
-| Đọc được ẩn danh, nằm trong `public/` | `302` tới URL công khai hoặc CDN của object |
+| Media công khai nằm trong `public/`, và `public/` đọc được mà không cần đăng nhập | `302` tới URL công khai hoặc CDN của object |
+| Media công khai nằm trong `public/`, nhưng `public/` không đọc được mà không cần đăng nhập hoặc chưa kiểm xong (từ bản 1.0.2) | `302` tới link ký, gửi kèm `Cache-Control: private, no-store` nên CDN không cache |
 | Mọi media khác, người xem có quyền | `302` tới link ký, còn hiệu lực theo thời hạn đã cài |
 | Người xem không có quyền | `404` (nền tảng kiểm tra quyền trước khi gọi plugin) |
 | Không đọc được ẩn danh nhưng object chưa nằm trong `private/` của tiền tố hiện tại | Plugin thử chuyển và chờ tối đa 2 giây. Chuyển xong thì `302` tới link ký. Nếu không thì `404` cho tới khi chuyển xong; plugin không bao giờ cấp link ký cho object như vậy, vì link đó cũng để lộ URL công khai |
@@ -345,6 +362,9 @@ Lưu ý:
   `Cache-Control: public, no-cache`, nên trình duyệt kiểm tra lại mỗi lần và luôn
   đi tới key mới nhất. Lệnh chuyển tới link ký dùng `private, no-store`. Nói gọn: bản thân lệnh
   chuyển hướng không được cache, còn tệp mà nó trỏ tới được cache lâu.
+- CDN chỉ có tác dụng khi `public/` đọc được mà không cần đăng nhập. Khi không
+  đọc được, từ bản 1.0.2 media công khai xem qua link có ký, và CDN không cache
+  các link đó.
 - Để CDN đọc origin ở chế độ ẩn danh. Đừng cấp cho CDN thông tin đăng nhập vào
   cả bucket, nếu không object trong `private/` sẽ mở được qua CDN.
 - Plugin không purge CDN. Sau khi media chuyển sang riêng tư hoặc bị thay thế,
@@ -364,16 +384,17 @@ Mỗi file được tải lên S3 trong một yêu cầu duy nhất nên một f
 |---|---|---|---|---|
 | MinIO (`docker-compose.yml` của repo này) | `http://127.0.0.1:9100` | để trống hoặc `us-east-1` | Bật | Đã thử. Console ở `http://127.0.0.1:9101`. |
 | AWS S3 (chưa thử) | `https://s3.<region>.amazonaws.com` | region của bucket, ví dụ `ap-southeast-1` | Tắt | Block Public Access phải cho phép bucket policy công khai thì thao tác mở quyền đọc mới chạy. |
-| Cloudflare R2 (đã thử) | `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` | `auto` | Bật | R2 không hỗ trợ bucket policy nên nút **Mở quyền đọc public/** không dùng được. Xem [Cloudflare R2](#cloudflare-r2). |
+| Cloudflare R2 (đã thử) | `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` | `auto` | Bật | R2 không hỗ trợ bucket policy nên nút **Mở quyền đọc public/** không dùng được, và bạn cũng không cần nó. Xem [Cloudflare R2](#cloudflare-r2). |
 | Wasabi (chưa thử) | `https://s3.<region>.wasabisys.com` | region của bucket | Bật | Có thể phải bật quyền truy cập công khai cho tài khoản. |
 
 ### Cloudflare R2
 
-Ngày 16/12/2026 lớp client S3 của plugin đã được thử với Cloudflare R2 thật
-(region `auto`, path-style): kiểm tra kết nối, upload, tải về, xoá, liệt kê phân
-trang, key có ký tự đặc biệt, link ký (presigned) dùng được và hết hạn đúng, sai
-secret bị từ chối. Chưa thử trang cài đặt và luồng upload trong EzyPlatform với R2
-thật.
+Ngày 16/12/2026 bản 1.0.2 đã được thử trong EzyPlatform 1.6.3 với Cloudflare R2
+thật (region `auto`, path-style): lưu cài đặt, bật plugin, upload từ admin và từ
+website, xem ảnh trong trình duyệt, media riêng tư, đổi media giữa công khai và
+riêng tư, thay file và xoá (16 mục đạt, 0 mục trượt). Nút **Mở quyền đọc public/**
+báo R2 không hỗ trợ. Bộ e2e với MinIO đạt 64 trên 64 mục. AWS S3 và Wasabi chưa
+thử.
 
 Cấu hình:
 
@@ -383,24 +404,28 @@ Cấu hình:
 - **Access key**: tạo API token R2 chỉ cấp quyền cho đúng một bucket (bucket của
   plugin), quyền đọc và ghi object.
 
-Link công khai trên R2:
+Media công khai trên R2:
 
-- R2 trả `501 NotImplemented` khi plugin đọc bucket policy, và plugin dừng ở đó,
-  không gửi lệnh ghi policy. Nút **Mở quyền đọc public/** vì vậy không dùng được
-  với R2. Trang báo dịch vụ không hỗ trợ và trạng thái đọc ẩn danh là **Không đọc
-  được**; hành vi báo này mới chỉ thử với một server giả, chưa thử qua trang cài đặt
-  với R2 thật.
-- Muốn có link công khai, gắn tên miền tuỳ chỉnh hoặc bật `r2.dev` cho bucket rồi
-  điền địa chỉ đó vào **URL công khai hoặc CDN**.
+- R2 không hỗ trợ bucket policy: nó trả `501 NotImplemented` khi plugin đọc policy,
+  và plugin dừng ở đó, không gửi lệnh ghi policy. Nút **Mở quyền đọc public/** vì
+  vậy không dùng được với R2. Trang báo dịch vụ không hỗ trợ và trạng thái đọc ẩn
+  danh là **Không đọc được**.
+- Bạn không cần mở gì để dùng R2. Từ bản 1.0.2, khi `public/` không đọc được mà
+  không cần đăng nhập, media công khai vẫn xem được qua link có ký, có hạn. CDN
+  không cache các link này. Các bản trước không hiển thị được media công khai trên
+  bucket đóng như R2.
+- Nếu muốn link trực tiếp, cache được, gắn tên miền tuỳ chỉnh hoặc bật `r2.dev`
+  cho bucket rồi điền địa chỉ đó vào **URL công khai hoặc CDN**. Cách này không bắt
+  buộc và có một điểm cần lưu ý, nêu ngay dưới đây.
 - Cả tên miền tuỳ chỉnh lẫn `r2.dev` mở cả bucket, không giới hạn theo thư mục. Plugin
   ghi một object thử vào `private/` rồi tải nó qua URL công khai; nếu tải được, trạng
   thái là **Media riêng tư bị lộ** và plugin không bật được (công tắc báo lỗi; khi đã
   bật, lưu thay đổi kết nối cũng bị chặn). Vậy với tên miền hoặc `r2.dev` mở cả
   bucket, plugin không bật được: đúng như thiết kế, vì mở như vậy làm lộ media riêng
   tư, media hạn chế và media trả phí.
-- Chỉ bật plugin khi phía Cloudflare chỉ cho đọc ẩn danh `<tiền tố>/public/`, còn
-  `private/` bị chặn. Cách chặn đó nằm ngoài plugin và chưa được thử trong dự án này.
-  Hãy bấm **Kiểm tra lại**: chỉ khi trạng thái là **Đọc được** mới bật plugin.
+- Chỉ dùng link trực tiếp trên R2 khi phía Cloudflare chỉ cho đọc ẩn danh
+  `<tiền tố>/public/`, còn `private/` bị chặn. Cách làm đó nằm ngoài plugin và chưa
+  được thử trong dự án này. Hãy bấm **Kiểm tra lại**: trạng thái phải là **Đọc được**.
 
 ## Xử lý sự cố
 
@@ -410,7 +435,7 @@ Link công khai trên R2:
 | "Access key hoặc secret key không đúng" | Dịch vụ từ chối key. Nhập lại cả hai. |
 | "Không tìm thấy bucket" | Sai tên bucket hoặc region, hoặc bucket chưa tồn tại. Plugin không tự tạo bucket. |
 | "Không kết nối được tới endpoint" | Sai host hoặc cổng, bị tường lửa chặn, hoặc nhầm `http`/`https`. Máy chủ EzyPlatform phải gọi được tới endpoint. |
-| Đọc ẩn danh là "Không đọc được" | `public/` chưa công khai. Dùng **Mở quyền đọc public/**, hoặc đổi policy trong trang của nhà cung cấp. Nếu có URL CDN, kiểm tra cả origin của CDN. |
+| Đọc ẩn danh là "Không đọc được" | `public/` không đọc được mà không cần đăng nhập. Media công khai vẫn xem được qua link có ký (từ bản 1.0.2), nhưng CDN không cache các link đó. Muốn link trực tiếp, cache được thì dùng **Mở quyền đọc public/**, hoặc đổi policy trong trang của nhà cung cấp; nếu có URL CDN, kiểm tra cả origin của CDN. Sau khi đổi, chờ tối đa 5 phút để website nhận ra. |
 | "Không thể đổi bucket policy" | Key thiếu quyền với policy, hoặc nhà cung cấp chặn policy công khai. Đổi policy trong trang của nhà cung cấp. |
 | Không bật được | Lưu đủ cài đặt trước, rồi sửa cho kiểm tra kết nối thành công. |
 | Tải lên từ web bị từ chối với `fileUpload: disabled` | Đặt `resources.upload.enable=true` trong `web/settings/config.properties` rồi khởi động lại web. |
