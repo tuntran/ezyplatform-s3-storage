@@ -2,12 +2,12 @@
 kind: phase
 id: s3-storage.p06
 title: Kiểm với Cloudflare R2, sửa media công khai và đăng 1.0.2
-status: todo                # thường để công cụ tự tính từ các lát
+status: done                # thường để công cụ tự tính từ các lát
 depends_on: []
 related: []
 tags: []
 owner: chủ nhân
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 ## Tóm tắt

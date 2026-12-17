@@ -2,7 +2,7 @@
 kind: slice
 id: s3-storage.p06.s07
 title: Sửa lần kiểm public/ không chặn request tải (lỗi chặn 1.0.2)
-status: review               # todo | doing | review | done | blocked | dropped
+status: done                 # todo | doing | review | done | blocked | dropped
 depends_on: [s3-storage.p06.s05]   # phải xong trước
 related: []      # liên quan, không chặn
 tags: []
@@ -13,7 +13,7 @@ rework_cause: []            # mỗi lần rework một giá trị: context | spe
 escalations: []             # các lần nâng model, vd [sonnet>opus]
 tasks: [task_27af4c1d42ac]                   # task id Orca của các worker đã làm lát này
 owner: worker             # worker | bot:<tên> | chủ nhân
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 ## Tóm tắt
@@ -54,4 +54,4 @@ Ngày 16/12/2026:
 - `flow/s3-storage/bang-chung/261216-p06-s07-e2e-minio-kiem-nen.txt`: MinIO, 64 đạt, 0 trượt.
 - `flow/s3-storage/bang-chung/261216-p06-s07-e2e-r2-kiem-nen.txt`: R2 thật, 16 đạt, 0 trượt; lần tải đầu 65 ms (không chờ lần kiểm), bộ theo dõi thấy một object thử đang được kiểm nền; đã dọn tiền tố (0 object còn lại).
 - `flow/s3-storage/bang-chung/261216-p06-review-doc-lap-1-0-2.md`.
-- PR #14.
+- PR #14 (merge `6554935`), phát hành trong 1.0.2 công khai trên chợ ngày 17/12/2026.
