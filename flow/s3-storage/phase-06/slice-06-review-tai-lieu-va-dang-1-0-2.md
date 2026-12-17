@@ -2,7 +2,7 @@
 kind: slice
 id: s3-storage.p06.s06
 title: Review, cập nhật tài liệu và đăng 1.0.2
-status: doing               # todo | doing | review | done | blocked | dropped
+status: done                # todo | doing | review | done | blocked | dropped
 depends_on: [s3-storage.p06.s05, s3-storage.p06.s07]   # phải xong trước
 related: []      # liên quan, không chặn
 tags: []
@@ -13,7 +13,7 @@ rework_cause: []            # mỗi lần rework một giá trị: context | spe
 escalations: []             # các lần nâng model, vd [sonnet>opus]
 tasks: []                   # task id Orca của các worker đã làm lát này
 owner: worker             # worker | bot:<tên> | chủ nhân
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 ## Tóm tắt
@@ -21,9 +21,9 @@ Review PR #14, cập nhật README, `docs/`, `marketplace/` theo hành vi 1.0.2 
 
 ## Done means
 - [x] README, `docs/`, `marketplace/` (kể cả ghi chú phát hành `notes-1.0.2.txt` thay `notes-1.0.1.txt`) khớp hành vi 1.0.2 và kết quả lát 05.
-- [ ] Review mã đã xong; `flowboard check flow` sạch; PR #14 merge.
-- [ ] Tag `v1.0.2` tạo sau khi chủ nhân duyệt; tag `v1.0.1` giữ nguyên ở `d4ad0e4`.
-- [ ] 1.0.2 đã đăng và công khai trên chợ.
+- [x] Review mã đã xong; `flowboard check flow` sạch; PR #14 merge.
+- [x] Tag `v1.0.2` tạo sau khi chủ nhân duyệt; tag `v1.0.1` giữ nguyên ở `d4ad0e4`.
+- [x] 1.0.2 đã đăng và công khai trên chợ.
 
 ## Đã làm
 Ngày 16/12/2026, phần tài liệu:
@@ -40,11 +40,20 @@ Ngày 16/12/2026, phần tài liệu:
   - Dry-run với chợ thật (chỉ đọc) sau sửa: không còn dòng create doc; link trong bài kiến trúc trỏ tới `.../docs/get-started-with-s3-storage` trên chợ, không về GitHub. Dòng WOULD còn lại: cập nhật mô tả dự án, nội dung và bản dịch en của ba bài (ket-noi, file-cong-khai, gioi-han) và bài kiến trúc, đúng với các sửa tài liệu của lát này.
 - `notes-1.0.2.txt`: bỏ dòng "tự ký SigV4, không có MinIO SDK" (vi và en) vì 1.0.0 công khai trên chợ đã như vậy.
 
+Ngày 16–17/12/2026, phần phát hành:
+- Review độc lập lần hai kết luận phát hành được; PR #14 merge thành `6554935`; tag `v1.0.2` (annotated) trỏ vào commit đó; `v1.0.1` giữ nguyên ở `d4ad0e4`.
+- Workflow `market-publish.yml` (run 49769930431) build và tải 1.0.2 lên chợ lúc 17:05 ngày 16/12, tạo GitHub Release kèm `s3-storage-1.0.2.zip`. `market-sync.yml` (run 49769549995) và CI trên `main` xanh.
+- Chợ duyệt 1.0.2 và bản này công khai lúc 11:21 ngày 17/12/2026 (không cần chạy `mode=release-only`).
+
 ## Còn thiếu / rủi ro
+- Để bản sau: CDN trả 301/403 cho máy chủ làm plugin coi kho là đóng; Region để trống và kho trả lời hỏi region chậm hơn 3 giây thì upload hoặc bật plugin lỗi; `e2e-verify.sh` nên chờ sau khi bật plugin; bốn bài hướng dẫn trên chợ chỉ hiện bản tiếng Anh.
 - Hai file zip `marketplace/s3-storage-1.0.0.zip` và `marketplace/s3-storage-1.0.1.zip` đang được git theo dõi (commit `99bf461` thêm bản 1.0.1). Không workflow nào dùng chúng (`market-publish.yml` build ra `target/project/`). Không xoá trong lát này; chủ nhân quyết định có gỡ khỏi repo không.
 - Lát 6.7 sửa lỗi chặn do review tìm ra (kiểm `public/` chặn request, kho mở có CDN bị chuyển sang link có ký); cần review lại bản sửa trước khi merge.
 - Review mã, merge PR #14, tag `v1.0.2` và đăng chợ chưa làm. Chưa kiểm AWS S3 và Wasabi.
 - Phụ thuộc lát 05. Cách đăng: xem `phase-04/slice-07-sua-loi-dang-cho.md` (workflow `market-publish.yml`).
 
 ## Bằng chứng
-- chờ
+- Chợ: `GET https://ezyplatform.com/api/v1/market/items` trả `s3-storage` với `latestVersion.name = 1.0.2`, `updatedAt` 17/12/2026 11:21 (+07); `ezymarket.py status` báo dự án RELEASED, trang công khai HTTP 200.
+- GitHub Release: https://github.com/tuntran/ezyplatform-s3-storage/releases/tag/v1.0.2
+- Run `market-publish.yml` 49769930431 (success), run `market-sync.yml` 49769549995 (success).
+- `flow/s3-storage/bang-chung/261216-p06-review-doc-lap-1-0-2.md`.
